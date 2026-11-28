@@ -23,6 +23,7 @@ const hi = {
   mic_speaking: 'बोल रहा हूँ…',
   mic_processing: 'समझ रहा हूँ…',
   mic_tap_hint: 'बटन दबाकर बोलें।',
+  mic_examples_toggle: 'उदाहरण',
   mic_examples_intro: 'उदा. बोलें:',
   mic_example_1: '"आज 550 रुपये की दिहाड़ी की"',
   mic_example_2: '"शर्मा जी ने 300 रुपये दिए"',
@@ -185,6 +186,27 @@ const hi = {
   statement_empty: 'इस चयन के लिए कोई प्रविष्टि नहीं है।',
   statement_disclaimer: 'अस्वीकरण: यह विवरण मज़दूर द्वारा स्वयं दर्ज किया गया है। इसकी स्वतंत्र रूप से पुष्टि नहीं हुई है और यह कोई कानूनी प्रमाणपत्र नहीं है।',
   statement_print_btn: 'प्रिंट / PDF',
+
+  /* ── Stage B: Picture-first tiles, confirmation, guide ───────── */
+  tile_earned_label: 'कमाई',
+  tile_received_label: 'मिले',
+  tile_pending_label: 'बाकी',
+  tile_speak_earned: 'आपकी कुल कमाई {amount} रुपये है।',
+  tile_speak_received: 'आपको अब तक {amount} रुपये मिले हैं।',
+  tile_speak_pending_owed: 'आपके {amount} रुपये बाकी हैं।',
+  tile_speak_pending_settled: 'हिसाब बराबर है। कुछ बाकी नहीं।',
+  tile_speak_pending_advance: '{amount} रुपये का एडवांस आपसे बाकी है।',
+  tile_speak_btn_label: '{label} सुनें',
+  confirm_btn_short_save: 'दर्ज',
+  confirm_btn_short_cancel: 'रद्द',
+  confirm_speak_repeat: 'दोबारा सुनें',
+  guide_title: 'कैसे इस्तेमाल करें',
+  guide_step_1: 'माइक दबाएँ',
+  guide_step_2: 'काम या पैसे बोलें',
+  guide_step_3: 'सही लगे तो "हाँ" बोलें',
+  guide_dismiss: 'समझ गया',
+  guide_speak_all: 'माइक दबाएँ, अपना काम या मिले पैसे बोलें, और सही लगे तो हाँ बोलें।',
+  guide_listen_btn: 'सुनें',
 };
 
 export default hi;

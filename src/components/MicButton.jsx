@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { t } from '../i18n';
+import { MicSvgIcon } from './Icons';
 
 export const MicButton = ({
   flowState = 'idle',
@@ -9,6 +10,8 @@ export const MicButton = ({
   onMicClick,
   disabled = false,
 }) => {
+  const [showExamples, setShowExamples] = useState(false);
+
   const isListening = flowState === 'listening';
   const isProcessing = flowState === 'processing';
 
@@ -34,13 +37,7 @@ export const MicButton = ({
             aria-pressed={isListening || isSpeaking}
             title={labelText}
           >
-            {/* Microphone Icon */}
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-              <line x1="12" x2="12" y1="19" y2="22" />
-              <line x1="8" x2="16" y1="22" y2="22" />
-            </svg>
+            <MicSvgIcon size={58} />
           </button>
         </div>
         <span className="mic-label">{labelText}</span>
@@ -61,11 +58,22 @@ export const MicButton = ({
         </div>
       )}
 
-      <div className="voice-helper-card">
-        <p className="voice-helper-text">{t('mic_tap_hint')}</p>
-        <p className="voice-examples">
-          {t('mic_examples_intro')} {t('mic_example_1')} • {t('mic_example_2')} • {t('mic_example_3')}
-        </p>
+      <div className="examples-collapsible">
+        <button
+          type="button"
+          className="examples-toggle-btn"
+          aria-expanded={showExamples}
+          onClick={() => setShowExamples((v) => !v)}
+        >
+          {t('mic_examples_toggle')}
+        </button>
+        {showExamples && (
+          <div className="voice-helper-card">
+            <p className="voice-examples">
+              {t('mic_example_1')} • {t('mic_example_2')} • {t('mic_example_3')}
+            </p>
+          </div>
+        )}
       </div>
     </section>
   );

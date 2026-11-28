@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
+import * as speechOutput from '../lib/speechOutput';
 import { t } from '../i18n';
+import { WorkIcon, PaymentIcon, PendingIcon, SpeakerIcon } from './Icons';
 
 const formatRupee = (num) => {
   return new Intl.NumberFormat('en-IN', {
@@ -8,6 +10,7 @@ const formatRupee = (num) => {
 };
 
 export const FinancialSummary = ({ summary, pendingInfo }) => {
+  const [spokenFallback, setSpokenFallback] = useState('');
   const { totalEarned = 0, amountReceived = 0, pendingAmount = 0 } = summary || {};
 
   const pendingSub =
@@ -20,37 +23,90 @@ export const FinancialSummary = ({ summary, pendingInfo }) => {
   const displayPending =
     pendingInfo !== undefined ? pendingInfo.amount : Math.abs(pendingAmount);
 
+  const speakFigure = async (text) => {
+    setSpokenFallback('');
+    const res = await speechOutput.speak(text, { lang: 'hi-IN' });
+    if (res && !res.spoken) {
+      setSpokenFallback(text);
+    }
+  };
+
+  const earnedSpeech = t('tile_speak_earned', { amount: totalEarned });
+  const receivedSpeech = t('tile_speak_received', { amount: amountReceived });
+  const pendingSpeech =
+    pendingInfo?.state === 'settled'
+      ? t('tile_speak_pending_settled')
+      : pendingInfo?.state === 'advance_outstanding'
+        ? t('tile_speak_pending_advance', { amount: displayPending })
+        : t('tile_speak_pending_owed', { amount: displayPending });
+
   return (
     <section className="financial-summary-section" aria-label={t('summary_title')}>
-      <div className="section-heading-row">
-        <h2 className="section-title">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="12" y1="1" x2="12" y2="23"></line>
-            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
-          </svg>
-          {t('summary_title')}
-        </h2>
-      </div>
-
       <div className="summary-cards-grid">
-        <div className="summary-card card-earned">
-          <span className="card-badge">{t('card_earned_label')}</span>
-          <div className="card-value">₹{formatRupee(totalEarned)}</div>
-          <span className="card-subtext">{t('card_earned_sub')}</span>
+        {/* Tile 1: कमाई */}
+        <div className="summary-card card-earned" data-testid="tile-earned">
+          <div className="tile-top-row">
+            <span className="tile-icon tile-icon-work">
+              <WorkIcon size={22} />
+            </span>
+            <button
+              type="button"
+              className="speaker-icon-btn"
+              onClick={() => speakFigure(earnedSpeech)}
+              aria-label={t('tile_speak_btn_label', { label: t('tile_earned_label') })}
+            >
+              <SpeakerIcon size={20} />
+            </button>
+          </div>
+          <span className="card-badge">{t('tile_earned_label')}</span>
+          <div className="card-value tile-amount-large">₹{formatRupee(totalEarned)}</div>
         </div>
 
-        <div className="summary-card card-received">
-          <span className="card-badge">{t('card_received_label')}</span>
-          <div className="card-value">₹{formatRupee(amountReceived)}</div>
-          <span className="card-subtext">{t('card_received_sub')}</span>
+        {/* Tile 2: मिले */}
+        <div className="summary-card card-received" data-testid="tile-received">
+          <div className="tile-top-row">
+            <span className="tile-icon tile-icon-payment">
+              <PaymentIcon size={22} />
+            </span>
+            <button
+              type="button"
+              className="speaker-icon-btn"
+              onClick={() => speakFigure(receivedSpeech)}
+              aria-label={t('tile_speak_btn_label', { label: t('tile_received_label') })}
+            >
+              <SpeakerIcon size={20} />
+            </button>
+          </div>
+          <span className="card-badge">{t('tile_received_label')}</span>
+          <div className="card-value tile-amount-large">₹{formatRupee(amountReceived)}</div>
         </div>
 
-        <div className="summary-card card-pending">
-          <span className="card-badge">{t('card_pending_label')}</span>
-          <div className="card-value">₹{formatRupee(displayPending)}</div>
+        {/* Tile 3: बाकी */}
+        <div className="summary-card card-pending" data-testid="tile-pending">
+          <div className="tile-top-row">
+            <span className="tile-icon tile-icon-pending">
+              <PendingIcon size={22} />
+            </span>
+            <button
+              type="button"
+              className="speaker-icon-btn"
+              onClick={() => speakFigure(pendingSpeech)}
+              aria-label={t('tile_speak_btn_label', { label: t('tile_pending_label') })}
+            >
+              <SpeakerIcon size={20} />
+            </button>
+          </div>
+          <span className="card-badge">{t('tile_pending_label')}</span>
+          <div className="card-value tile-amount-large">₹{formatRupee(displayPending)}</div>
           <span className="card-subtext">{pendingSub}</span>
         </div>
       </div>
+
+      {spokenFallback && (
+        <p className="tile-spoken-fallback" role="status" data-testid="tile-spoken-fallback">
+          {spokenFallback}
+        </p>
+      )}
     </section>
   );
 };

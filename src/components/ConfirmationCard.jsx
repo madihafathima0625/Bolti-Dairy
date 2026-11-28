@@ -1,5 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
+import * as speechOutput from '../lib/speechOutput';
 import { t } from '../i18n';
+import {
+  WorkIcon,
+  PaymentIcon,
+  AdvanceIcon,
+  SpeakerIcon,
+  CheckIcon,
+  CrossIcon,
+} from './Icons';
 
 const formatRupee = (num) => {
   return new Intl.NumberFormat('en-IN', {
@@ -14,6 +23,8 @@ export const ConfirmationCard = ({
   onEdit,
   onCancel,
 }) => {
+  const [spokenFallback, setSpokenFallback] = useState('');
+
   if (!draft) return null;
 
   const titleKey =
@@ -30,11 +41,26 @@ export const ConfirmationCard = ({
         ? 'type_advance'
         : 'type_work';
 
+  const TypeIcon =
+    draft.type === 'payment'
+      ? PaymentIcon
+      : draft.type === 'advance'
+        ? AdvanceIcon
+        : WorkIcon;
+
   const renderWarningText = (code) => {
     if (code === 'large_amount') {
       return t('warning_large_amount', { amount: formatRupee(draft.amount) });
     }
     return t(`warning_${code}`);
+  };
+
+  const handleRepeatAmount = async () => {
+    const text = `${t(typeKey)} ₹${draft.amount}`;
+    const res = await speechOutput.speak(text, { lang: 'hi-IN' });
+    if (res && !res.spoken) {
+      setSpokenFallback(text);
+    }
   };
 
   return (
@@ -46,14 +72,32 @@ export const ConfirmationCard = ({
     >
       <div className="confirmation-header">
         <span className={`confirmation-type-badge type-${draft.type}`}>
-          {t(typeKey)}
+          <TypeIcon size={18} />
+          <span>{t(typeKey)}</span>
         </span>
         <h2 className="confirmation-title">{t(titleKey)}</h2>
       </div>
 
-      <div className="confirmation-amount" data-testid="confirmation-amount">
-        ₹{formatRupee(draft.amount)}
+      <div className="confirmation-amount-row">
+        <div className="confirmation-amount" data-testid="confirmation-amount">
+          ₹{formatRupee(draft.amount)}
+        </div>
+        <button
+          type="button"
+          className="speaker-icon-btn"
+          onClick={handleRepeatAmount}
+          aria-label={t('confirm_speak_repeat')}
+          title={t('confirm_speak_repeat')}
+        >
+          <SpeakerIcon size={22} />
+        </button>
       </div>
+
+      {spokenFallback && (
+        <p className="tile-spoken-fallback" role="status">
+          {spokenFallback}
+        </p>
+      )}
 
       <dl className="confirmation-details">
         <div className="confirmation-row">
@@ -89,29 +133,35 @@ export const ConfirmationCard = ({
         </ul>
       )}
 
-      <div className="confirmation-actions">
+      <div className="confirmation-big-actions">
         <button
           type="button"
-          className="action-btn btn-primary"
+          className="big-icon-btn btn-confirm-green"
           onClick={() => onConfirm()}
+          aria-label={t('confirm_btn_save')}
         >
-          {t('confirm_btn_save')}
+          <CheckIcon size={36} />
+          <span className="big-icon-btn-label">{t('confirm_btn_short_save')}</span>
         </button>
+
         <button
           type="button"
-          className="action-btn btn-secondary"
-          onClick={onEdit}
-        >
-          {t('confirm_btn_edit')}
-        </button>
-        <button
-          type="button"
-          className="action-btn btn-ghost"
+          className="big-icon-btn btn-cancel-red"
           onClick={onCancel}
+          aria-label={t('confirm_btn_cancel')}
         >
-          {t('confirm_btn_cancel')}
+          <CrossIcon size={36} />
+          <span className="big-icon-btn-label">{t('confirm_btn_short_cancel')}</span>
         </button>
       </div>
+
+      <button
+        type="button"
+        className="action-btn btn-ghost edit-small-btn"
+        onClick={onEdit}
+      >
+        {t('confirm_btn_edit')}
+      </button>
     </section>
   );
 };

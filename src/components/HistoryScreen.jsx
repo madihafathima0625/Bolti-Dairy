@@ -3,6 +3,7 @@ import { sortedByDateDesc } from '../lib/ledger';
 import { exportJson, importJson } from '../lib/storage';
 import { EditEntryForm } from './EditEntryForm';
 import { t } from '../i18n';
+import { WorkIcon, PaymentIcon, AdvanceIcon } from './Icons';
 
 const formatRupee = (num) => {
   return new Intl.NumberFormat('en-IN', {
@@ -212,6 +213,12 @@ export const HistoryScreen = ({
                       ? t('history_type_payment')
                       : t('history_type_advance');
 
+                  const TypeIcon = isWork
+                    ? WorkIcon
+                    : isPayment
+                      ? PaymentIcon
+                      : AdvanceIcon;
+
                   const isConfirmingDelete = confirmDeleteId === item.id;
 
                   return (
@@ -222,9 +229,10 @@ export const HistoryScreen = ({
                     >
                       <div className="history-row-top">
                         <span className={`confirmation-type-badge ${typeClass}`}>
-                          {typeLabel}
+                          <TypeIcon size={18} />
+                          <span>{typeLabel}</span>
                         </span>
-                        <span className={`history-row-amount ${amountClass}`}>
+                        <span className={`history-row-amount history-amount-large ${amountClass}`}>
                           ₹{formatRupee(item.amount)}
                         </span>
                       </div>

@@ -15,17 +15,20 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     expect(screen.getByText('हिंदी')).toBeInTheDocument();
   });
 
-  it('renders the prominent microphone button and instructions', () => {
+  it('renders the prominent microphone button and collapsible examples', () => {
     render(<App />);
     expect(screen.getByText('बोलकर दर्ज करें')).toBeInTheDocument();
-    expect(screen.getByText(/बटन दबाकर बोलें/i)).toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: 'उदाहरण' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('renders the three financial summary cards and empty state initially', () => {
+  it('renders the three financial summary tiles and empty state initially', () => {
     render(<App />);
-    expect(screen.getByText('कुल कमाई')).toBeInTheDocument();
-    expect(screen.getByText('प्राप्त राशि')).toBeInTheDocument();
-    expect(screen.getByText('बाकी राशि')).toBeInTheDocument();
+    expect(screen.getByText('कमाई')).toBeInTheDocument();
+    expect(screen.getByText('मिले')).toBeInTheDocument();
+    expect(screen.getByText('बाकी')).toBeInTheDocument();
     expect(screen.getByText(/अभी कोई प्रविष्टि नहीं है/i)).toBeInTheDocument();
   });
 

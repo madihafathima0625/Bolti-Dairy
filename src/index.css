@@ -15,6 +15,10 @@
   --card-bg: #FFFFFF;
   --bg-surface-soft: #FDF9F5;
   --print-ink: #000000;
+  --confirm-green: #166534;
+  --confirm-green-bg: #DCFCE7;
+  --cancel-red: #991B1B;
+  --cancel-red-bg: #FEE2E2;
 
   /* Elevation and shadows */
   --shadow-sm: 0 2px 4px rgba(43, 23, 39, 0.04);
@@ -219,8 +223,8 @@ html, body {
 .mic-pulse-ring::before {
   content: '';
   position: absolute;
-  width: 96px;
-  height: 96px;
+  width: 178px;
+  height: 178px;
   border-radius: 50%;
   background: var(--pink-tint);
   opacity: 0.6;
@@ -229,15 +233,17 @@ html, body {
 
 @keyframes pulse-aura {
   0% { transform: scale(0.95); opacity: 0.8; }
-  50% { transform: scale(1.15); opacity: 0.3; }
+  50% { transform: scale(1.1); opacity: 0.3; }
   100% { transform: scale(0.95); opacity: 0.8; }
 }
 
 .main-mic-button {
   position: relative;
   z-index: 2;
-  width: 82px;
-  height: 82px;
+  min-width: 160px;
+  min-height: 160px;
+  width: 160px;
+  height: 160px;
   border-radius: 50%;
   background: linear-gradient(135deg, var(--primary-plum), var(--deep-plum));
   color: var(--card-bg);
@@ -256,8 +262,8 @@ html, body {
 }
 
 .main-mic-button svg {
-  width: 40px;
-  height: 40px;
+  width: 58px;
+  height: 58px;
 }
 
 .mic-label {
@@ -1309,4 +1315,237 @@ html, body {
   a[href]::after {
     content: none !important;
   }
+}
+
+
+/* ── Stage B: Picture-First UI ─────────────────────────────────── */
+.examples-collapsible {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.examples-toggle-btn {
+  min-height: 48px;
+  min-width: 120px;
+  padding: 8px 16px;
+  border-radius: var(--radius-full);
+  border: 1.5px solid var(--border-color);
+  background-color: var(--card-bg);
+  color: var(--text-main);
+  font-family: var(--font-base);
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tile-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tile-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+}
+
+.tile-icon-work {
+  background-color: var(--pink-tint);
+  color: var(--deep-plum);
+}
+
+.tile-icon-payment {
+  background-color: var(--teal-tint);
+  color: var(--teal-text);
+}
+
+.tile-icon-pending {
+  background-color: var(--amber-tint);
+  color: var(--amber-text);
+}
+
+.speaker-icon-btn {
+  min-width: 48px;
+  min-height: 48px;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-full);
+  border: 1.5px solid var(--border-color);
+  background-color: var(--bg-primary);
+  color: var(--deep-plum);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.tile-amount-large {
+  font-size: 1.65rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.tile-spoken-fallback {
+  background-color: var(--amber-tint);
+  color: var(--amber-text);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.confirmation-type-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.confirmation-amount-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.confirmation-big-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.big-icon-btn {
+  min-height: 76px;
+  padding: 12px;
+  border-radius: var(--radius-lg);
+  border: 2px solid transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  font-family: var(--font-base);
+}
+
+.big-icon-btn-label {
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.btn-confirm-green {
+  background-color: var(--confirm-green-bg);
+  color: var(--confirm-green);
+  border-color: var(--confirm-green);
+}
+
+.btn-cancel-red {
+  background-color: var(--cancel-red-bg);
+  color: var(--cancel-red);
+  border-color: var(--cancel-red);
+}
+
+.edit-small-btn {
+  min-height: 48px;
+  font-size: 0.9rem;
+}
+
+.clarification-question {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.clarification-option-btn {
+  min-height: 64px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 1.05rem;
+}
+
+.picture-guide-card {
+  background-color: var(--card-bg);
+  border: 2px solid var(--primary-plum);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: var(--shadow-md);
+}
+
+.picture-guide-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.picture-guide-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--deep-plum);
+}
+
+.picture-guide-steps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.picture-guide-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background-color: var(--bg-primary);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+}
+
+.guide-step-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.guide-step-icon.step-mic {
+  background-color: var(--pink-tint);
+  color: var(--deep-plum);
+}
+
+.guide-step-icon.step-speak {
+  background-color: var(--amber-tint);
+  color: var(--amber-text);
+}
+
+.guide-step-icon.step-confirm {
+  background-color: var(--confirm-green-bg);
+  color: var(--confirm-green);
+}
+
+.guide-step-text {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.history-amount-large {
+  font-size: 1.75rem;
+  font-weight: 800;
 }

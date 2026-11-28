@@ -9,6 +9,8 @@ import { StatementScreen } from './components/StatementScreen';
 import { ConfirmationCard } from './components/ConfirmationCard';
 import { EditEntryForm } from './components/EditEntryForm';
 import { TypedUtteranceBar } from './components/TypedUtteranceBar';
+import { PictureGuide } from './components/PictureGuide';
+import { WorkIcon, PaymentIcon, AdvanceIcon } from './components/Icons';
 import { useVoiceFlow } from './hooks/useVoiceFlow';
 import {
   totalEarned,
@@ -21,10 +23,30 @@ import {
 import { saveEntries } from './lib/storage';
 import { t } from './i18n';
 
+const SEEN_GUIDE_KEY = 'bolti-diary:seenGuide';
+
+function readSeenGuideFlag() {
+  try {
+    return typeof window !== 'undefined' && Boolean(window.localStorage?.getItem(SEEN_GUIDE_KEY));
+  } catch {
+    return false;
+  }
+}
+
 export const App = () => {
   const [activeTab, setActiveTab] = useState('home');
   const voiceFlow = useVoiceFlow();
   const [entries, setEntries] = useState(() => voiceFlow.entries);
+  const [seenGuide, setSeenGuide] = useState(() => readSeenGuideFlag());
+
+  const handleDismissGuide = () => {
+    setSeenGuide(true);
+    try {
+      window.localStorage?.setItem(SEEN_GUIDE_KEY, '1');
+    } catch {
+      // Ignore storage failures
+    }
+  };
 
   useEffect(() => {
     setEntries(voiceFlow.entries);
@@ -109,6 +131,10 @@ export const App = () => {
       <main className="main-content">
         {activeTab === 'home' && (
           <>
+            {entries.length === 0 && !seenGuide && (
+              <PictureGuide onDismiss={handleDismissGuide} />
+            )}
+
             <MicButton
               flowState={flowState}
               isSpeaking={isSpeaking}
@@ -159,16 +185,27 @@ export const App = () => {
 
                 {clarification.options && clarification.options.length > 0 && (
                   <div className="clarification-options">
-                    {clarification.options.map((opt) => (
-                      <button
-                        key={opt.label}
-                        type="button"
-                        className="action-btn btn-secondary"
-                        onClick={() => resolveClarification(opt)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
+                    {clarification.options.map((opt) => {
+                      const OptIcon =
+                        opt.intentType === 'work'
+                          ? WorkIcon
+                          : opt.intentType === 'payment'
+                            ? PaymentIcon
+                            : opt.intentType === 'advance'
+                              ? AdvanceIcon
+                              : null;
+                      return (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          className="action-btn btn-secondary clarification-option-btn"
+                          onClick={() => resolveClarification(opt)}
+                        >
+                          {OptIcon && <OptIcon size={24} />}
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
 
