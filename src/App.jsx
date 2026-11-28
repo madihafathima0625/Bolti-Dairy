@@ -49,6 +49,8 @@ export const App = () => {
 
   const {
     flowState,
+    isSpeaking,
+    speakingText,
     persistent,
     noHindiVoice,
     showTypedFallback,
@@ -63,11 +65,19 @@ export const App = () => {
     submitTypedText,
     confirmDraft,
     cancelDraft,
+    stopConversation,
     openEdit,
     closeEdit,
     resolveClarification,
     resetToIdle,
   } = voiceFlow;
+
+  const handleTabChange = (nextTab) => {
+    if (nextTab !== activeTab) {
+      stopConversation();
+    }
+    setActiveTab(nextTab);
+  };
 
   const earned = totalEarned(entries);
   const received = totalReceived(entries);
@@ -101,6 +111,8 @@ export const App = () => {
           <>
             <MicButton
               flowState={flowState}
+              isSpeaking={isSpeaking}
+              speakingText={speakingText}
               interimText={interimText}
               onMicClick={handleMicTap}
             />
@@ -136,7 +148,7 @@ export const App = () => {
               </section>
             )}
 
-            {flowState === 'clarifying' && clarification && (
+            {clarification && !isEditing && (
               <section
                 className="clarification-card"
                 role="region"
@@ -214,7 +226,7 @@ export const App = () => {
         {activeTab === 'statement' && <StatementScreen entries={entries} />}
       </main>
 
-      <BottomNav activeTab={activeTab} onTabChange={setActiveTab} />
+      <BottomNav activeTab={activeTab} onTabChange={handleTabChange} />
     </div>
   );
 };

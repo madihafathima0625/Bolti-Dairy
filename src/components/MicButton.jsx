@@ -3,6 +3,8 @@ import { t } from '../i18n';
 
 export const MicButton = ({
   flowState = 'idle',
+  isSpeaking = false,
+  speakingText = '',
   interimText = '',
   onMicClick,
   disabled = false,
@@ -11,7 +13,9 @@ export const MicButton = ({
   const isProcessing = flowState === 'processing';
 
   let labelText = t('mic_label');
-  if (isListening) {
+  if (isSpeaking) {
+    labelText = t('mic_speaking');
+  } else if (isListening) {
     labelText = t('mic_listening');
   } else if (isProcessing) {
     labelText = t('mic_processing');
@@ -20,14 +24,14 @@ export const MicButton = ({
   return (
     <section className="hero-voice-section" aria-label={t('mic_label')}>
       <div className="mic-button-container">
-        <div className={`mic-pulse-ring ${isListening ? 'is-listening' : ''}`}>
+        <div className={`mic-pulse-ring ${isListening || isSpeaking ? 'is-listening' : ''}`}>
           <button
             type="button"
-            className={`main-mic-button ${isListening ? 'is-listening' : ''} ${isProcessing ? 'is-processing' : ''}`}
+            className={`main-mic-button ${isListening || isSpeaking ? 'is-listening' : ''} ${isProcessing ? 'is-processing' : ''}`}
             onClick={onMicClick}
             disabled={disabled || isProcessing}
             aria-label={labelText}
-            aria-pressed={isListening}
+            aria-pressed={isListening || isSpeaking}
             title={labelText}
           >
             {/* Microphone Icon */}
@@ -40,10 +44,16 @@ export const MicButton = ({
           </button>
         </div>
         <span className="mic-label">{labelText}</span>
-        {isListening && (
+        {(isListening || isSpeaking) && (
           <span className="mic-stop-hint">{t('mic_tap_to_stop')}</span>
         )}
       </div>
+
+      {isSpeaking && speakingText && (
+        <div className="interim-transcript-box" aria-live="polite" data-testid="speaking-text">
+          <span>{speakingText}</span>
+        </div>
+      )}
 
       {isListening && interimText && (
         <div className="interim-transcript-box" aria-live="polite">

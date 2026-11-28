@@ -81,6 +81,11 @@ export const ConfirmationCard = ({
               {renderWarningText(w)}
             </li>
           ))}
+          {warnings.includes('large_amount') && (
+            <li className="confirmation-warning-item">
+              {t('partner_large_amount_button_only')}
+            </li>
+          )}
         </ul>
       )}
 

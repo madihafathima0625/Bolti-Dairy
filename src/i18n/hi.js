@@ -20,6 +20,7 @@ const hi = {
   /* ── Mic button / listening ──────────────────────────────────── */
   mic_label: 'बोलकर दर्ज करें',
   mic_listening: 'सुन रहा हूँ…',
+  mic_speaking: 'बोल रहा हूँ…',
   mic_processing: 'समझ रहा हूँ…',
   mic_tap_hint: 'बटन दबाकर बोलें।',
   mic_examples_intro: 'उदा. बोलें:',
@@ -73,14 +74,21 @@ const hi = {
   query_days_zero: 'अभी कोई काम दर्ज नहीं है।',
 
   /* ── Clarification questions ─────────────────────────────────── */
-  clarify_amount_missing: 'कितने रुपये? राशि बताएं।',
-  clarify_amount_multiple: 'कौन सी राशि दर्ज करें? {amounts}',
-  clarify_intent_ambiguous: 'यह कमाई थी या मिला पैसा?',
+  clarify_amount_missing: 'कितने रुपये?',
+  clarify_amount_multiple: 'कितने रुपये, एक बार बताइए',
+  clarify_intent_ambiguous: 'कमाई हुई या पैसे मिले?',
   clarify_intent_unclear: 'मैं समझा नहीं। कमाई, भुगतान या पेशगी — क्या दर्ज करें?',
   clarify_listen_again: 'फिर से बोलें',
   clarify_btn_work: 'कमाई',
   clarify_btn_payment: 'मिला पैसा',
   clarify_btn_advance: 'पेशगी',
+
+  /* ── Conversational partner mode ─────────────────────────────── */
+  partner_greeting: 'नमस्ते, बोलिए',
+  partner_speak_again: 'फिर से बोलिए',
+  partner_anything_else: 'और कुछ?',
+  partner_silence_help: 'बोलिए, जैसे: आज 350 रुपये काम किया',
+  partner_large_amount_button_only: 'बड़ी राशि है — कृपया नीचे "दर्ज करें" बटन दबाकर सेव करें।',
 
   /* ── Warnings shown on confirmation card ────────────────────── */
   warning_date_assumed_yesterday: 'तारीख़: कल मानी गई है',
