@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { t } from '../i18n';
-import { MicSvgIcon } from './Icons';
+import { MicSvgIcon, SpeakerIcon, CheckIcon } from './Icons';
 
 export const MicButton = ({
   flowState = 'idle',
   isSpeaking = false,
   speakingText = '',
   interimText = '',
+  draft = null,
   onMicClick,
   disabled = false,
 }) => {
@@ -14,6 +15,7 @@ export const MicButton = ({
 
   const isListening = flowState === 'listening';
   const isProcessing = flowState === 'processing';
+  const isConfirming = flowState === 'confirming' && draft;
 
   let labelText = t('mic_label');
   if (isSpeaking) {
@@ -27,6 +29,25 @@ export const MicButton = ({
   return (
     <section className="hero-voice-section" aria-label={t('mic_label')}>
       <div className="mic-button-container">
+        {(isSpeaking || isConfirming || isListening) && (
+          <div
+            className={`voice-status-mirror ${isConfirming ? 'is-confirming' : ''} ${isListening && !isConfirming ? 'is-listening' : ''}`}
+            role="status"
+            aria-live="polite"
+            data-testid="voice-status-mirror"
+          >
+            {isSpeaking ? (
+              <span data-testid="voice-status-speaker"><SpeakerIcon size={42} /></span>
+            ) : isConfirming ? (
+              <>
+                <span data-testid="voice-status-check"><CheckIcon size={56} /></span>
+                <span className="voice-status-amount">₹{new Intl.NumberFormat('en-IN').format(draft.amount)}</span>
+              </>
+            ) : (
+              <span data-testid="voice-status-mic"><MicSvgIcon size={42} /></span>
+            )}
+          </div>
+        )}
         <div className={`mic-pulse-ring ${isListening || isSpeaking ? 'is-listening' : ''}`}>
           <button
             type="button"

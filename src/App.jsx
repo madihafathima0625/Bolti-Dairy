@@ -35,7 +35,7 @@ function readSeenGuideFlag() {
 
 export const App = () => {
   const [activeTab, setActiveTab] = useState('home');
-  const voiceFlow = useVoiceFlow();
+  const voiceFlow = useVoiceFlow({ onNavigate: setActiveTab });
   const [entries, setEntries] = useState(() => voiceFlow.entries);
   const [seenGuide, setSeenGuide] = useState(() => readSeenGuideFlag());
 
@@ -84,6 +84,7 @@ export const App = () => {
     errorText,
     isEditing,
     handleMicTap,
+    listenAgain,
     submitTypedText,
     confirmDraft,
     cancelDraft,
@@ -140,6 +141,7 @@ export const App = () => {
               isSpeaking={isSpeaking}
               speakingText={speakingText}
               interimText={interimText}
+              draft={draft}
               onMicClick={handleMicTap}
             />
 
@@ -213,7 +215,7 @@ export const App = () => {
                   <button
                     type="button"
                     className="action-btn btn-primary"
-                    onClick={handleMicTap}
+                    onClick={listenAgain}
                   >
                     {t('clarify_listen_again')}
                   </button>

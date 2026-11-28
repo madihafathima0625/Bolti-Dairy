@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createVoiceFlowController } from './useVoiceFlow';
 import { totalEarned, totalReceived, pending } from '../lib/ledger';
 import { loadEntries, saveEntries, isPersistent, clearMemoryStore } from '../lib/storage';
@@ -27,6 +27,12 @@ function makeMockSpeechOutput() {
   };
 }
 
+const createdControllers = [];
+
+afterEach(() => {
+  createdControllers.splice(0).forEach((controller) => controller.stopConversation());
+});
+
 describe('useVoiceFlow / createVoiceFlowController', () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -43,6 +49,7 @@ describe('useVoiceFlow / createVoiceFlowController', () => {
       getToday: () => '2026-11-28',
       autoListen: false,
     });
+    createdControllers.push(ctrl);
     return { ctrl, speechIn, speechOut };
   }
 
@@ -62,11 +69,11 @@ describe('useVoiceFlow / createVoiceFlowController', () => {
 
     await ctrl.confirmDraft();
     st = ctrl.getState();
-    expect(st.flowState).toBe('saved');
+    expect(st.flowState).toBe('listening');
     expect(st.entries).toHaveLength(1);
     expect(totalEarned(st.entries)).toBe(350);
 
-    await ctrl.handleTranscript('शर्मा जी ने 200 रुपये दिए');
+    await ctrl.handleTranscript('आज शर्मा जी ने 200 रुपये दिए');
     st = ctrl.getState();
     expect(st.flowState).toBe('confirming');
     expect(st.draft.type).toBe('payment');
@@ -149,7 +156,7 @@ describe('useVoiceFlow / createVoiceFlowController', () => {
     const { ctrl } = setup();
     await ctrl.handleTranscript('आज 500 रुपये की दिहाड़ी की');
     await ctrl.confirmDraft();
-    await ctrl.handleTranscript('200 रुपये मिले');
+    await ctrl.handleTranscript('आज 200 रुपये मिले');
     await ctrl.confirmDraft();
 
     await ctrl.handleTranscript('कितने पैसे बाकी हैं');
@@ -188,7 +195,7 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     clearMemoryStore();
   });
 
-  function setupPartner({ noVoice = false, autoListen = true } = {}) {
+  function setupPartner({ noVoice = false, autoListen = true, onNavigate } = {}) {
     const speechIn = makeMockSpeechInput({ supported: true });
     let pendingSpeakResolvers = [];
 
@@ -220,12 +227,15 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
       getToday: () => '2026-11-28',
       autoListen,
       noVoiceDelayMs: 0,
+      echoDelayMs: 0,
+      onNavigate,
       onChange: (st) => {
         transitions.push(st);
         // Invariant: listening must NEVER be active while speaking
         expect(st.isSpeaking && st.flowState === 'listening').toBe(false);
       },
     });
+    createdControllers.push(ctrl);
 
     return { ctrl, speechIn, speechOut, transitions };
   }
@@ -252,10 +262,12 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
       getToday: () => '2026-11-28',
       autoListen: true,
       noVoiceDelayMs: 0,
+      echoDelayMs: 0,
       onChange: (st) => {
         expect(st.isSpeaking && st.flowState === 'listening').toBe(false);
       },
     });
+    createdControllers.push(ctrl);
 
     // First mic tap triggers greeting speech
     const tapPromise = ctrl.handleMicTap();
@@ -271,7 +283,7 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     expect(speechIn.start).toHaveBeenCalledTimes(1);
   });
 
-  it('yes saves, speaks balance + "और कुछ?", and silence returns to idle quietly', async () => {
+  it('yes saves, speaks balance + "और कुछ?", and keeps the session listening through silence', async () => {
     const { ctrl, speechIn, speechOut } = setupPartner();
 
     await ctrl.handleMicTap(); // greeting -> listening
@@ -290,9 +302,11 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
       { lang: 'hi-IN' }
     );
 
-    // Silence after "और कुछ?" returns quietly to idle (no error)
+    // Silence is handled by the persistent session rather than ending it.
     await speechIn.triggerError('no_speech');
-    expect(ctrl.getState().flowState).toBe('idle');
+    expect(ctrl.getState().flowState).toBe('listening');
+    expect(ctrl.getState().sessionActive).toBe(true);
+    ctrl.stopConversation();
     expect(ctrl.getState().errorCode).toBeNull();
   });
 
@@ -311,8 +325,8 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     expect(speechIn.start.mock.calls.length).toBe(startsBefore + 1);
   });
 
-  it('unclear reply re-asks once, then stops auto-listening and relies on buttons', async () => {
-    const { ctrl, speechIn } = setupPartner();
+  it('unclear replies keep listening without saving', async () => {
+    const { ctrl, speechIn, speechOut } = setupPartner();
 
     await ctrl.handleMicTap();
     await speechIn.triggerFinal('आज 400 रुपये काम किया');
@@ -322,14 +336,15 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     expect(ctrl.getState().reaskCount).toBe(1);
     expect(speechIn.start.mock.calls.length).toBe(startsAfterReadback + 1);
 
-    await speechIn.triggerFinal('पता'); // 2nd unclear -> no more auto-listen, still not saved
-    expect(speechIn.start.mock.calls.length).toBe(startsAfterReadback + 1);
+    await speechIn.triggerFinal('पता'); // Follow-up prompt -> listening resumes
+    expect(speechIn.start.mock.calls.length).toBe(startsAfterReadback + 2);
     expect(ctrl.getState().entries).toHaveLength(0);
     expect(ctrl.getState().flowState).toBe('confirming');
+    expect(speechOut.speak).toHaveBeenLastCalledWith('कृपया साफ़ बोलें, हाँ या नहीं।', { lang: 'hi-IN' });
   });
 
-  it('large_amount never saves by voice and requires button click', async () => {
-    const { ctrl, speechIn } = setupPartner();
+  it('large_amount requires two clear spoken confirmations', async () => {
+    const { ctrl, speechIn, speechOut } = setupPartner();
 
     await ctrl.handleMicTap();
     const startsBeforeUtterance = speechIn.start.mock.calls.length;
@@ -337,40 +352,43 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
 
     expect(ctrl.getState().flowState).toBe('confirming');
     expect(ctrl.getState().warnings).toContain('large_amount');
-    // Must NOT auto-listen for yes/no on large_amount
-    expect(speechIn.start.mock.calls.length).toBe(startsBeforeUtterance);
+    expect(speechIn.start.mock.calls.length).toBe(startsBeforeUtterance + 1);
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      expect.stringContaining('साठ हज़ार'),
+      { lang: 'hi-IN' }
+    );
 
-    // Even if spoken/typed "हाँ", must not save
-    await ctrl.handleTranscript('हाँ');
+    await speechIn.triggerFinal('हाँ');
     expect(ctrl.getState().entries).toHaveLength(0);
-
-    // Button confirmDraft() DOES save
-    await ctrl.confirmDraft();
+    expect(ctrl.getState().largeConfirmStage).toBe(2);
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      expect.stringContaining('पक्का? हाँ बोलिए'),
+      { lang: 'hi-IN' }
+    );
+    await speechIn.triggerFinal('हाँ');
     expect(ctrl.getState().entries).toHaveLength(1);
     expect(ctrl.getState().entries[0].amount).toBe(60000);
   });
 
-  it('silence retries max 2 times (speaks help line once) then stops', async () => {
+  it('silence gives at most two prompts and ends the session at 20 seconds', async () => {
+    vi.useFakeTimers();
     const { ctrl, speechIn, speechOut } = setupPartner();
 
-    await ctrl.handleMicTap(); // start #1
-    expect(speechIn.start).toHaveBeenCalledTimes(1);
+    try {
+      await ctrl.handleMicTap();
+      await speechIn.triggerError('no_speech');
+      await speechIn.triggerError('no_speech');
+      await speechIn.triggerError('no_speech');
 
-    await speechIn.triggerError('no_speech'); // retry #1 + help line
-    expect(speechOut.speak).toHaveBeenCalledWith(
-      expect.stringContaining('बोलिए, जैसे'),
-      { lang: 'hi-IN' }
-    );
-    expect(speechIn.start).toHaveBeenCalledTimes(2);
+      expect(speechOut.speak.mock.calls.filter(([text]) => text.includes('बोलिए, जैसे'))).toHaveLength(2);
+      expect(ctrl.getState().sessionActive).toBe(true);
 
-    await speechIn.triggerError('no_speech'); // retry #2
-    expect(speechIn.start).toHaveBeenCalledTimes(3);
-
-    await speechIn.triggerError('no_speech'); // max reached -> stops and shows error
-    expect(speechIn.start).toHaveBeenCalledTimes(3);
-    expect(ctrl.getState().flowState).toBe('error');
-    expect(ctrl.getState().errorCode).toBe('no_speech');
-    expect(ctrl.getState().showTypedFallback).toBe(true);
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(ctrl.getState().sessionActive).toBe(false);
+      expect(ctrl.getState().flowState).toBe('idle');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('spoken "रुको" stops conversation immediately', async () => {
@@ -382,6 +400,202 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     expect(speechIn.abort).toHaveBeenCalled();
     expect(speechOut.cancel).toHaveBeenCalled();
     expect(ctrl.getState().entries).toHaveLength(0);
+  });
+
+  it.each(['बस', 'रुको', 'cancel'])('spoken stop command "%s" ends the active session', async (command) => {
+    const { ctrl, speechIn } = setupPartner();
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal(command);
+    expect(ctrl.getState().sessionActive).toBe(false);
+    expect(ctrl.getState().flowState).toBe('idle');
+  });
+
+  it('keeps listening across two entries without another mic tap', async () => {
+    const { ctrl, speechIn } = setupPartner();
+    await ctrl.handleMicTap();
+    const startsAfterFirstTap = speechIn.start.mock.calls.length;
+
+    await speechIn.triggerFinal('आज 350 रुपये काम किया');
+    await speechIn.triggerFinal('हाँ');
+    await speechIn.triggerFinal('आज 200 रुपये मिले');
+    await speechIn.triggerFinal('हाँ');
+
+    expect(speechIn.start.mock.calls.length).toBeGreaterThan(startsAfterFirstTap + 3);
+    expect(ctrl.getState().entries).toHaveLength(2);
+    expect(ctrl.getState().sessionActive).toBe(true);
+  });
+
+  it('routes standalone navigation phrases but ignores them inside work utterances', async () => {
+    const onNavigate = vi.fn();
+    const { ctrl, speechIn, speechOut } = setupPartner({ onNavigate });
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('हिस्ट्री दिखाओ');
+    expect(onNavigate).toHaveBeenLastCalledWith('history');
+    expect(speechOut.speak).toHaveBeenLastCalledWith('इतिहास दिखा रहा हूँ।', { lang: 'hi-IN' });
+
+    await speechIn.triggerFinal('आज हिस्ट्री दिखाओ साइट पर 350 रुपये काम किया');
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+    expect(ctrl.getState().draft.type).toBe('work');
+    expect(ctrl.getState().draft.amount).toBe(350);
+  });
+
+  it('voice amount edit updates and re-confirms before saving', async () => {
+    const { ctrl, speechIn } = setupPartner();
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('आज शर्मा जी के साइट पे 350 रुपये काम किया');
+    await speechIn.triggerFinal('बदलो');
+    expect(ctrl.getState().editAmountPending).toBe(true);
+    expect(ctrl.getState().entries).toHaveLength(0);
+
+    await speechIn.triggerFinal('600 रुपये');
+    expect(ctrl.getState().draft.amount).toBe(600);
+    expect(ctrl.getState().draft.site).toBe('शर्मा जी');
+    expect(ctrl.getState().flowState).toBe('confirming');
+    expect(ctrl.getState().entries).toHaveLength(0);
+
+    await speechIn.triggerFinal('हाँ');
+    expect(ctrl.getState().entries).toHaveLength(1);
+    expect(ctrl.getState().entries[0].amount).toBe(600);
+  });
+
+  it('cancel button discards the draft without ending an active session', async () => {
+    const { ctrl, speechIn } = setupPartner();
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('आज 400 रुपये काम किया');
+    await ctrl.cancelDraft();
+
+    expect(ctrl.getState().draft).toBeNull();
+    expect(ctrl.getState().entries).toHaveLength(0);
+    expect(ctrl.getState().sessionActive).toBe(true);
+    expect(ctrl.getState().flowState).toBe('listening');
+  });
+
+  it('requires an explicitly spoken date before confirming an entry', async () => {
+    const { ctrl, speechIn } = setupPartner();
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('शर्मा जी ने 200 रुपये दिए');
+
+    expect(ctrl.getState().clarification.reason).toBe('date_missing');
+    expect(ctrl.getState().draft).toBeNull();
+    expect(ctrl.getState().entries).toHaveLength(0);
+
+    await speechIn.triggerFinal('कल');
+    expect(ctrl.getState().flowState).toBe('confirming');
+    expect(ctrl.getState().draft.date).toBe('2026-11-27');
+    expect(ctrl.getState().draft.amount).toBe(200);
+  });
+
+  it('cancels a large amount when the first reply is unclear', async () => {
+    const { ctrl, speechIn } = setupPartner();
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('आज 60000 रुपये काम किया');
+    await speechIn.triggerFinal('शायद');
+    expect(ctrl.getState().draft).toBeNull();
+    expect(ctrl.getState().entries).toHaveLength(0);
+  });
+
+  it('cancels a large amount when the second reply is not a clear yes', async () => {
+    const { ctrl, speechIn } = setupPartner();
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('आज 60000 रुपये काम किया');
+    await speechIn.triggerFinal('हाँ');
+    await speechIn.triggerFinal('नहीं');
+    expect(ctrl.getState().draft).toBeNull();
+    expect(ctrl.getState().entries).toHaveLength(0);
+  });
+
+  it('reads recent history from saved entries', async () => {
+    const { ctrl, speechIn, speechOut } = setupPartner();
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('आज शर्मा जी के साइट पे 350 रुपये काम किया');
+    await speechIn.triggerFinal('हाँ');
+    await speechIn.triggerFinal('आखिरी एंट्री बताओ');
+
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      expect.stringContaining('आज'),
+      { lang: 'hi-IN' }
+    );
+    expect(speechOut.speak.mock.lastCall[0]).toContain('शर्मा जी');
+    expect(speechOut.speak.mock.lastCall[0]).toContain('तीन सौ पचास रुपये');
+  });
+
+  it('keeps deletion touch-only and directs the user to the screen', async () => {
+    const { ctrl, speechIn, speechOut } = setupPartner();
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('आज 350 रुपये काम किया');
+    await speechIn.triggerFinal('हाँ');
+    await speechIn.triggerFinal('आखिरी एंट्री हटाओ');
+
+    expect(ctrl.getState().entries).toHaveLength(1);
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      'हटाने के लिए स्क्रीन पर हटाएँ बटन दबाएँ।',
+      { lang: 'hi-IN' }
+    );
+  });
+
+  it('continues normally when requesting the screen wake lock fails', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'wakeLock');
+    const request = vi.fn().mockRejectedValue(new Error('unsupported'));
+    Object.defineProperty(navigator, 'wakeLock', {
+      configurable: true,
+      value: { request },
+    });
+
+    try {
+      const { ctrl } = setupPartner();
+      await ctrl.handleMicTap();
+      await Promise.resolve();
+      expect(request).toHaveBeenCalledWith('screen');
+      expect(ctrl.getState().sessionActive).toBe(true);
+      expect(ctrl.getState().flowState).toBe('listening');
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'wakeLock', descriptor);
+      else delete navigator.wakeLock;
+    }
+  });
+
+  it('releases the screen wake lock when the session ends', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'wakeLock');
+    const release = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'wakeLock', {
+      configurable: true,
+      value: { request: vi.fn().mockResolvedValue({ release }) },
+    });
+
+    try {
+      const { ctrl } = setupPartner();
+      await ctrl.handleMicTap();
+      await Promise.resolve();
+      ctrl.stopConversation();
+      expect(release).toHaveBeenCalledTimes(1);
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'wakeLock', descriptor);
+      else delete navigator.wakeLock;
+    }
+  });
+
+  it('waits 400 ms after speech before starting recognition', async () => {
+    vi.useFakeTimers();
+    const speechIn = makeMockSpeechInput();
+    const speechOut = makeMockSpeechOutput();
+    const ctrl = createVoiceFlowController({
+      speechInput: speechIn,
+      speechOutput: speechOut,
+      storage: { loadEntries, saveEntries, isPersistent },
+      getToday: () => '2026-11-28',
+    });
+    createdControllers.push(ctrl);
+
+    try {
+      const greeting = ctrl.handleMicTap();
+      await vi.advanceTimersByTimeAsync(399);
+      expect(speechIn.start).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await greeting;
+      expect(speechIn.start).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('intent_ambiguous can be answered by voice ("कमाई हुई") and saved', async () => {

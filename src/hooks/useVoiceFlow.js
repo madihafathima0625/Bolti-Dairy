@@ -1,8 +1,9 @@
 /**
  * Bolti Diary — Conversational Voice Flow ("Partner Mode") & React Hook
  *
- * States: idle -> listening -> processing -> clarifying | confirming | answering -> saved | error -> idle
+ * States: idle -> listening -> processing -> clarifying | confirming | answering -> saved
  * Plus `isSpeaking` flag: recognition NEVER starts while `isSpeaking` is true.
+ * The first mic tap activates a session that loops until stopped or silent for 20 seconds.
  *
  * Privacy: Never console.logs transcripts or amounts.
  * Safety: Never saves an entry without explicit user confirmation (Confirm button,
@@ -23,6 +24,7 @@ import {
   totalReceived,
   pendingStatus,
   daysWorked,
+  sortedByDateDesc,
 } from '../lib/ledger';
 import { loadEntries, saveEntries, isPersistent } from '../lib/storage';
 import * as speechInput from '../lib/speechInput';
@@ -37,6 +39,8 @@ const VISIBLE_WARNINGS = new Set([
 ]);
 
 const MAX_SILENCE_RETRIES = 2;
+const SESSION_SILENCE_MS = 20000;
+const SPEECH_RECOGNITION_ECHO_DELAY_MS = 400;
 
 /**
  * Returns local calendar date string 'YYYY-MM-DD'.
@@ -55,6 +59,70 @@ export function isStopCommand(text) {
   const norm = normalize(text);
   if (!norm) return false;
   return /^(?:रुको|रुक जाओ|बस|बस करो|cancel|stop|बंद करो)$/i.test(norm);
+}
+
+const SMALL_NUMBER_WORDS = [
+  'शून्य', 'एक', 'दो', 'तीन', 'चार', 'पाँच', 'छह', 'सात', 'आठ', 'नौ',
+  'दस', 'ग्यारह', 'बारह', 'तेरह', 'चौदह', 'पंद्रह', 'सोलह', 'सत्रह',
+  'अठारह', 'उन्नीस', 'बीस', 'इक्कीस', 'बाईस', 'तेईस', 'चौबीस', 'पच्चीस',
+  'छब्बीस', 'सत्ताईस', 'अट्ठाईस', 'उनतीस', 'तीस', 'इकतीस', 'बत्तीस',
+  'तैंतीस', 'चौंतीस', 'पैंतीस', 'छत्तीस', 'सैंतीस', 'अड़तीस', 'उनतालीस',
+  'चालीस', 'इकतालीस', 'बयालीस', 'तैंतालीस', 'चवालीस', 'पैंतालीस',
+  'छियालीस', 'सैंतालीस', 'अड़तालीस', 'उनचास', 'पचास', 'इक्यावन', 'बावन',
+  'तिरेपन', 'चौवन', 'पचपन', 'छप्पन', 'सत्तावन', 'अट्ठावन', 'उनसठ', 'साठ',
+  'इकसठ', 'बासठ', 'तिरसठ', 'चौंसठ', 'पैंसठ', 'छियासठ', 'सड़सठ', 'अड़सठ',
+  'उनहत्तर', 'सत्तर', 'इकहत्तर', 'बहत्तर', 'तिहत्तर', 'चौहत्तर', 'पचहत्तर',
+  'छिहत्तर', 'सतहत्तर', 'अठहत्तर', 'उन्यासी', 'अस्सी', 'इक्यासी', 'बयासी',
+  'तिरासी', 'चौरासी', 'पचासी', 'छियासी', 'सत्तासी', 'अट्ठासी', 'नवासी',
+  'नब्बे', 'इक्यानवे', 'बानवे', 'तिरानवे', 'चौरानवे', 'पचानवे', 'छियानवे',
+  'सत्तानवे', 'अट्ठानवे', 'निन्यानवे',
+];
+
+function numberWordsUnderHundred(value) {
+  return SMALL_NUMBER_WORDS[value];
+}
+
+function numberToHindiWords(value) {
+  if (!Number.isSafeInteger(value) || value < 0) return String(value);
+  if (value < 100) return numberWordsUnderHundred(value);
+  if (value < 1000) {
+    const hundreds = Math.floor(value / 100);
+    const remainder = value % 100;
+    return `${numberWordsUnderHundred(hundreds)} सौ${remainder ? ` ${numberToHindiWords(remainder)}` : ''}`;
+  }
+
+  const scales = [
+    [10000000, 'करोड़'],
+    [100000, 'लाख'],
+    [1000, 'हज़ार'],
+  ];
+  for (const [scale, label] of scales) {
+    if (value >= scale) {
+      const quotient = Math.floor(value / scale);
+      const remainder = value % scale;
+      return `${numberToHindiWords(quotient)} ${label}${remainder ? ` ${numberToHindiWords(remainder)}` : ''}`;
+    }
+  }
+  return String(value);
+}
+
+function isClearSpokenYes(text) {
+  return /^(?:हाँ|हां|haan|ha|जी हाँ|जी हां)$/i.test(normalize(text));
+}
+
+function getNavigationCommand(text) {
+  const norm = normalize(text);
+  if (/^(?:होम|होम दिखाओ|होम पर जाओ)$/i.test(norm)) return 'home';
+  if (/^(?:हिस्ट्री दिखाओ|इतिहास दिखाओ|इतिहास)$/i.test(norm)) return 'history';
+  if (/^(?:स्टेटमेंट दिखाओ|हिसाब पर्ची दिखाओ|स्टेटमेंट)$/i.test(norm)) return 'statement';
+  return null;
+}
+
+function getHistoryCount(text) {
+  const norm = normalize(text);
+  if (/^(?:आखिरी|आख़िरी)\s+तीन\s+एंट्री\s+बताओ$/i.test(norm)) return 3;
+  if (/^(?:आखिरी|आख़िरी)\s+एंट्री\s+बताओ$/i.test(norm)) return 1;
+  return 0;
 }
 
 /**
@@ -186,13 +254,20 @@ export function createVoiceFlowController(deps = {}) {
   const getToday = deps.getToday || (() => getLocalTodayStr());
   const autoListen = deps.autoListen !== undefined ? deps.autoListen : true;
   const noVoiceDelayMs = deps.noVoiceDelayMs !== undefined ? deps.noVoiceDelayMs : 500;
+  const echoDelayMs = deps.echoDelayMs !== undefined
+    ? deps.echoDelayMs
+    : SPEECH_RECOGNITION_ECHO_DELAY_MS;
   const onChange = deps.onChange || (() => {});
+  const onNavigate = deps.onNavigate || (() => {});
 
   const speechSupported = speechIn.isSupported();
   const initialEntries = storageApi.loadEntries();
   const persistent = storageApi.isPersistent();
 
   let epoch = 0;
+  let silenceTimer = null;
+  let wakeLock = null;
+  let wakeLockGeneration = 0;
 
   let state = {
     flowState: 'idle', // 'idle' | 'listening' | 'processing' | 'clarifying' | 'confirming' | 'answering' | 'saved' | 'error'
@@ -216,6 +291,9 @@ export function createVoiceFlowController(deps = {}) {
     errorText: speechSupported ? '' : t('error_unsupported'),
     isEditing: false,
     reaskCount: 0,
+    sessionActive: false,
+    editAmountPending: false,
+    largeConfirmStage: 0,
   };
 
   function emit() {
@@ -232,6 +310,55 @@ export function createVoiceFlowController(deps = {}) {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
+  function clearSessionSilenceTimer() {
+    if (silenceTimer !== null) {
+      clearTimeout(silenceTimer);
+      silenceTimer = null;
+    }
+  }
+
+  function armSessionSilenceTimer() {
+    if (!state.sessionActive || silenceTimer !== null) return;
+    silenceTimer = setTimeout(() => {
+      silenceTimer = null;
+      if (state.sessionActive) stopConversation();
+    }, SESSION_SILENCE_MS);
+  }
+
+  function resetSessionSilenceTimer() {
+    clearSessionSilenceTimer();
+    armSessionSilenceTimer();
+  }
+
+  async function requestWakeLock() {
+    if (typeof navigator === 'undefined' || wakeLock) return;
+    const requestGeneration = wakeLockGeneration;
+    try {
+      const wakeLockApi = navigator.wakeLock;
+      if (!wakeLockApi?.request) return;
+      const requestedLock = await wakeLockApi.request('screen');
+      if (!state.sessionActive || requestGeneration !== wakeLockGeneration) {
+        await requestedLock.release();
+        return;
+      }
+      wakeLock = requestedLock;
+    } catch {
+      // Wake Lock is an optional browser capability.
+    }
+  }
+
+  async function releaseWakeLock() {
+    wakeLockGeneration += 1;
+    const lock = wakeLock;
+    wakeLock = null;
+    if (!lock) return;
+    try {
+      await lock.release();
+    } catch {
+      // Wake Lock is an optional browser capability.
+    }
+  }
+
   /**
    * Speaks text, waits for the speech promise to resolve BEFORE doing anything else,
    * and optionally auto-starts listening afterwards.
@@ -242,7 +369,7 @@ export function createVoiceFlowController(deps = {}) {
     { listenAfter = false, forceListen = false, context = 'utterance' } = {}
   ) {
     const myEpoch = epoch;
-    const shouldListen = forceListen || (listenAfter && autoListen);
+    const shouldListen = forceListen || (listenAfter && (autoListen || state.sessionActive));
 
     if (!text) {
       if (shouldListen && state.speechSupported && myEpoch === epoch) {
@@ -251,13 +378,13 @@ export function createVoiceFlowController(deps = {}) {
       return { spoken: false };
     }
 
-    // Never allow listening while speaking
+    // Stop any recognition still unwinding from its final result before speech starts.
+    speechIn.abort();
     if (state.flowState === 'listening') {
-      speechIn.abort();
+      setState({ flowState: 'idle' });
     }
 
     setState({
-      ...(state.flowState === 'listening' ? { flowState: 'idle' } : {}),
       isSpeaking: true,
       speakingText: text,
     });
@@ -280,7 +407,10 @@ export function createVoiceFlowController(deps = {}) {
         await waitMs(noVoiceDelayMs);
         if (myEpoch !== epoch) return res;
       }
+      await waitMs(echoDelayMs);
+      if (myEpoch !== epoch) return res;
       if (!state.isSpeaking && !state.isEditing) {
+        armSessionSilenceTimer();
         startListening({ context });
       }
     }
@@ -290,6 +420,8 @@ export function createVoiceFlowController(deps = {}) {
 
   function stopConversation() {
     epoch += 1;
+    clearSessionSilenceTimer();
+    releaseWakeLock();
     speechIn.abort();
     speechOut.cancel();
     setState({
@@ -306,6 +438,9 @@ export function createVoiceFlowController(deps = {}) {
       silenceRetries: 0,
       errorCode: null,
       errorText: '',
+      sessionActive: false,
+      editAmountPending: false,
+      largeConfirmStage: 0,
     });
   }
 
@@ -340,6 +475,7 @@ export function createVoiceFlowController(deps = {}) {
       lang: 'hi-IN',
       onInterim: (text) => {
         if (myEpoch !== epoch) return;
+        if (text) resetSessionSilenceTimer();
         setState({ interimText: text });
       },
       onFinal: (text) => {
@@ -354,9 +490,30 @@ export function createVoiceFlowController(deps = {}) {
         const fallbackState =
           context === 'confirm'
             ? 'confirming'
-            : context === 'clarify'
+            : context === 'clarify' || context === 'edit_amount'
               ? 'clarifying'
               : 'idle';
+
+        if (code === 'no_speech' && state.sessionActive) {
+          const nextRetries = state.silenceRetries + 1;
+          setState({
+            flowState: fallbackState,
+            silenceRetries: nextRetries,
+            interimText: '',
+          });
+          if (nextRetries <= MAX_SILENCE_RETRIES) {
+            await speakAndMaybeListen(t('partner_silence_help'), {
+              listenAfter: true,
+              context,
+            });
+          } else if (autoListen || state.sessionActive) {
+            await waitMs(echoDelayMs);
+            if (myEpoch === epoch && !state.isSpeaking) {
+              startListening({ context });
+            }
+          }
+          return;
+        }
 
         if (code === 'no_speech') {
           // If we were listening briefly after "और कुछ?", return to idle quietly
@@ -410,6 +567,14 @@ export function createVoiceFlowController(deps = {}) {
       },
       onEnd: () => {
         if (myEpoch !== epoch) return;
+        if (state.sessionActive && !gotFinal && !state.isSpeaking) {
+          setTimeout(() => {
+            if (myEpoch === epoch && state.sessionActive && !state.isSpeaking && state.flowState !== 'listening') {
+              startListening({ context });
+            }
+          }, 0);
+          return;
+        }
         if (!gotFinal && state.flowState === 'listening' && !state.isSpeaking) {
           setState({
             flowState: 'idle',
@@ -426,12 +591,13 @@ export function createVoiceFlowController(deps = {}) {
   }
 
   async function handleMicTap() {
-    if (state.isSpeaking || state.flowState === 'listening') {
+    if (state.sessionActive || state.isSpeaking || state.flowState === 'listening') {
       stopConversation();
       return;
     }
 
-    setState({ silenceRetries: 0 });
+    setState({ silenceRetries: 0, sessionActive: true });
+    requestWakeLock();
 
     if (!state.hasGreeted) {
       setState({ hasGreeted: true });
@@ -442,6 +608,7 @@ export function createVoiceFlowController(deps = {}) {
       return;
     }
 
+    armSessionSilenceTimer();
     startListening({ context: 'utterance' });
   }
 
@@ -458,12 +625,16 @@ export function createVoiceFlowController(deps = {}) {
       reaskCount: 0,
       silenceRetries: 0,
       isEditing: false,
+      editAmountPending: false,
+      largeConfirmStage: isLargeAmount ? 1 : 0,
     });
 
-    const readback = buildReadbackText(draft, filteredWarnings, todayStr);
-    // Large amounts never save by voice: require button press
+    const readbackDraft = isLargeAmount
+      ? { ...draft, amount: numberToHindiWords(draft.amount) }
+      : draft;
+    const readback = buildReadbackText(readbackDraft, filteredWarnings, todayStr);
     await speakAndMaybeListen(readback, {
-      listenAfter: !isLargeAmount,
+      listenAfter: true,
       context: 'confirm',
     });
   }
@@ -480,12 +651,122 @@ export function createVoiceFlowController(deps = {}) {
 
     // Reset silence retry counter on any actual speech
     setState({ silenceRetries: 0 });
+    resetSessionSilenceTimer();
+
+    if (!state.draft && state.listenContext !== 'edit_amount') {
+      const navigation = getNavigationCommand(text);
+      if (navigation) {
+        onNavigate(navigation);
+        const key = navigation === 'home'
+          ? 'voice_navigate_home'
+          : navigation === 'history'
+            ? 'voice_navigate_history'
+            : 'voice_navigate_statement';
+        await speakAndMaybeListen(t(key), { listenAfter: true, context: 'utterance' });
+        return;
+      }
+
+      const historyCount = getHistoryCount(text);
+      if (historyCount) {
+        const recent = sortedByDateDesc(state.entries).slice(0, historyCount);
+        const spokenEntries = recent.map((entry) => {
+          const typeKey = entry.type === 'payment'
+            ? 'history_type_payment'
+            : entry.type === 'advance'
+              ? 'history_type_advance'
+              : 'history_type_work';
+          const relativeDate = formatDateForSpeech(entry.date, getToday());
+          const date = relativeDate === entry.date
+            ? new Intl.DateTimeFormat('hi-IN', {
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+              timeZone: 'UTC',
+            }).format(new Date(`${entry.date}T00:00:00Z`))
+            : relativeDate;
+          return t('history_voice_entry', {
+            type: t(typeKey),
+            amount: numberToHindiWords(entry.amount),
+            site: entry.site || t('history_voice_no_site'),
+            date,
+          });
+        });
+        const historyText = recent.length
+          ? spokenEntries.join(' ')
+          : t('history_voice_empty');
+        await speakAndMaybeListen(historyText, { listenAfter: true, context: 'utterance' });
+        return;
+      }
+
+      if (/(?:^|\s)हटाओ(?:\s|$)/i.test(normalize(text))) {
+        await speakAndMaybeListen(t('history_voice_delete_screen'), {
+          listenAfter: true,
+          context: 'utterance',
+        });
+        return;
+      }
+    }
+
+    if (state.editAmountPending || state.listenContext === 'edit_amount') {
+      const candidates = parseAmounts(text).filter((candidate) => !candidate.followedByUnit);
+      if (candidates.length !== 1 || candidates[0].value <= 0) {
+        await speakAndMaybeListen(t('clarify_amount_missing'), {
+          listenAfter: true,
+          context: 'edit_amount',
+        });
+        return;
+      }
+      const amount = candidates[0].value;
+      const warnings = state.warnings.filter((warning) => warning !== 'large_amount');
+      if (amount > 50000) warnings.push('large_amount');
+      await enterConfirming({ ...state.draft, amount }, warnings);
+      return;
+    }
 
     // Confirmation state: parse yes/no (unless large_amount)
     if ((state.flowState === 'confirming' || state.listenContext === 'confirm') && state.draft) {
+      if (/(?:^|\s)(?:बदलो|बदलें|बदल|गलत है|सही नहीं)(?:\s|$)/i.test(normalize(text))) {
+        setState({
+          flowState: 'clarifying',
+          listenContext: 'edit_amount',
+          clarification: { message: t('clarify_amount_missing'), options: [] },
+          editAmountPending: true,
+          largeConfirmStage: 0,
+          interimText: '',
+        });
+        await speakAndMaybeListen(t('clarify_amount_missing'), {
+          listenAfter: true,
+          context: 'edit_amount',
+        });
+        return;
+      }
+
       if (state.warnings.includes('large_amount')) {
-        await speakAndMaybeListen(t('partner_large_amount_button_only'), {
-          listenAfter: false,
+        if (state.largeConfirmStage === 1 && isClearSpokenYes(text)) {
+          const amountWords = numberToHindiWords(state.draft.amount);
+          setState({ largeConfirmStage: 2, reaskCount: 0 });
+          await speakAndMaybeListen(
+            t('large_amount_second_check', { amount: amountWords }),
+            { listenAfter: true, context: 'confirm' }
+          );
+          return;
+        }
+        if (state.largeConfirmStage === 2 && isClearSpokenYes(text)) {
+          await confirmDraft();
+          return;
+        }
+        setState({
+          flowState: 'idle',
+          listenContext: 'utterance',
+          draft: null,
+          warnings: [],
+          clarification: null,
+          largeConfirmStage: 0,
+          editAmountPending: false,
+        });
+        await speakAndMaybeListen(t('large_amount_cancelled'), {
+          listenAfter: true,
+          context: 'utterance',
         });
         return;
       }
@@ -524,6 +805,10 @@ export function createVoiceFlowController(deps = {}) {
         });
       } else {
         setState({ lastTranscript: text, interimText: '' });
+        await speakAndMaybeListen(t('confirm_unclear_retry'), {
+          listenAfter: true,
+          context: 'confirm',
+        });
       }
       return;
     }
@@ -533,7 +818,24 @@ export function createVoiceFlowController(deps = {}) {
       const prev = state.clarification.parsed;
       const reason = state.clarification.reason;
 
-      if (reason === 'intent_ambiguous') {
+      if (reason === 'date_missing') {
+        const dateReply = parseUtterance(text, { today: getToday() });
+        if ((dateReply.warnings || []).includes('date_defaulted_today')) {
+          await speakAndMaybeListen(t('clarify_date_missing'), {
+            listenAfter: true,
+            context: 'clarify',
+          });
+          return;
+        }
+
+        setState({
+          flowState: 'processing',
+          listenContext: 'utterance',
+          clarification: null,
+        });
+        await handleTranscript(`${prev.transcript || ''} ${text}`.trim());
+        return;
+      } else if (reason === 'intent_ambiguous') {
         const followIntent = parseIntentFollowUp(text);
         if (followIntent) {
           const prevCands = parseAmounts(prev.transcript || '').filter((c) => !c.followedByUnit);
@@ -608,7 +910,28 @@ export function createVoiceFlowController(deps = {}) {
         draft: null,
         warnings: [],
       });
-      await speakAndMaybeListen(answer, { listenAfter: false });
+      await speakAndMaybeListen(answer, { listenAfter: true });
+      return;
+    }
+
+    if (
+      ['work', 'payment', 'advance', 'ambiguous'].includes(parsed.intent)
+      && (parsed.warnings || []).includes('date_defaulted_today')
+    ) {
+      const message = t('clarify_date_missing');
+      setState({
+        flowState: 'clarifying',
+        listenContext: 'clarify',
+        draft: null,
+        warnings: [],
+        clarification: {
+          reason: 'date_missing',
+          message,
+          options: [],
+          parsed,
+        },
+      });
+      await speakAndMaybeListen(message, { listenAfter: true, context: 'clarify' });
       return;
     }
 
@@ -775,6 +1098,8 @@ export function createVoiceFlowController(deps = {}) {
       draft: null,
       warnings: [],
       isEditing: false,
+      editAmountPending: false,
+      largeConfirmStage: 0,
       answerText: savedMsg,
       errorCode: null,
       errorText: '',
@@ -788,8 +1113,25 @@ export function createVoiceFlowController(deps = {}) {
     return { ok: true, entry: result.entry };
   }
 
-  function cancelDraft() {
-    stopConversation();
+  async function cancelDraft() {
+    if (!state.sessionActive) {
+      stopConversation();
+      return;
+    }
+    setState({
+      flowState: 'idle',
+      listenContext: 'utterance',
+      draft: null,
+      warnings: [],
+      clarification: null,
+      editAmountPending: false,
+      largeConfirmStage: 0,
+      isEditing: false,
+    });
+    await speakAndMaybeListen(t('partner_speak_again'), {
+      listenAfter: true,
+      context: 'utterance',
+    });
   }
 
   function openEdit() {
@@ -810,6 +1152,11 @@ export function createVoiceFlowController(deps = {}) {
       errorCode: null,
       errorText: '',
     });
+    if (state.sessionActive) {
+      startListening({
+        context: state.listenContext === 'confirm' ? 'confirm' : 'utterance',
+      });
+    }
   }
 
   function submitTypedText(text) {
@@ -817,12 +1164,40 @@ export function createVoiceFlowController(deps = {}) {
   }
 
   function resetToIdle() {
+    if (state.sessionActive) {
+      setState({ answerText: '' });
+      return;
+    }
     stopConversation();
+  }
+
+  function listenAgain() {
+    if (state.isSpeaking) return false;
+    epoch += 1;
+    speechIn.abort();
+    const context = state.listenContext === 'edit_amount'
+      ? 'edit_amount'
+      : state.listenContext === 'clarify'
+        ? 'clarify'
+        : state.listenContext === 'confirm'
+          ? 'confirm'
+          : 'utterance';
+    setState({ interimText: '', isSpeaking: false });
+    return startListening({ context });
+  }
+
+  function dispose() {
+    epoch += 1;
+    clearSessionSilenceTimer();
+    releaseWakeLock();
+    speechIn.abort();
+    speechOut.cancel();
   }
 
   return {
     getState: () => ({ ...state }),
     handleMicTap,
+    listenAgain,
     handleTranscript,
     submitTypedText,
     confirmDraft,
@@ -832,6 +1207,7 @@ export function createVoiceFlowController(deps = {}) {
     closeEdit,
     resolveClarification,
     resetToIdle,
+    dispose,
   };
 }
 
@@ -853,8 +1229,7 @@ export function useVoiceFlow(options = {}) {
 
   useEffect(() => {
     return () => {
-      speechInput.abort();
-      speechOutput.cancel();
+      controllerRef.current?.dispose();
     };
   }, []);
 
@@ -864,6 +1239,7 @@ export function useVoiceFlow(options = {}) {
   return {
     ...currentState,
     handleMicTap: useCallback(() => ctrl.handleMicTap(), [ctrl]),
+    listenAgain: useCallback(() => ctrl.listenAgain(), [ctrl]),
     submitTypedText: useCallback((text) => ctrl.submitTypedText(text), [ctrl]),
     confirmDraft: useCallback((override) => ctrl.confirmDraft(override), [ctrl]),
     cancelDraft: useCallback(() => ctrl.cancelDraft(), [ctrl]),

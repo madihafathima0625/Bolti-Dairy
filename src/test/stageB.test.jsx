@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { FinancialSummary } from '../components/FinancialSummary';
 import { ConfirmationCard } from '../components/ConfirmationCard';
+import { MicButton } from '../components/MicButton';
 import App from '../App';
 import * as speechOutput from '../lib/speechOutput';
 import { saveEntries, clearMemoryStore } from '../lib/storage';
@@ -12,6 +13,21 @@ describe('Stage B — Picture-First UI', () => {
     window.localStorage.clear();
     clearMemoryStore();
     vi.restoreAllMocks();
+  });
+
+  it('mirrors listening, speaking, and confirmation states with clear icons and amount', () => {
+    const { rerender } = render(<MicButton flowState="listening" />);
+    const mirror = screen.getByTestId('voice-status-mirror');
+    expect(mirror).toHaveClass('is-listening');
+    expect(screen.getByTestId('voice-status-mic')).toBeInTheDocument();
+
+    rerender(<MicButton flowState="confirming" draft={{ amount: 60000 }} />);
+    expect(screen.getByTestId('voice-status-mirror')).toHaveClass('is-confirming');
+    expect(screen.getByTestId('voice-status-check')).toBeInTheDocument();
+    expect(screen.getByText('₹60,000')).toBeInTheDocument();
+
+    rerender(<MicButton flowState="listening" isSpeaking />);
+    expect(screen.getByTestId('voice-status-speaker')).toBeInTheDocument();
   });
 
   it('summary tiles render amounts from real entries and speaker buttons call speak()', () => {
@@ -88,7 +104,7 @@ describe('Stage B — Picture-First UI', () => {
 
     expect(saveBtn).toBeInTheDocument();
     expect(cancelBtn).toBeInTheDocument();
-    expect(screen.getByText(/बटन दबाकर सेव करें/i)).toBeInTheDocument();
+    expect(screen.getByText(/बोलकर पुष्टि/i)).toBeInTheDocument();
 
     fireEvent.click(repeatBtn);
     expect(speakSpy).toHaveBeenCalledWith('मजदूरी ₹60000', { lang: 'hi-IN' });

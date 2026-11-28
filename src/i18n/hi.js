@@ -89,7 +89,17 @@ const hi = {
   partner_speak_again: 'फिर से बोलिए',
   partner_anything_else: 'और कुछ?',
   partner_silence_help: 'बोलिए, जैसे: आज 350 रुपये काम किया',
-  partner_large_amount_button_only: 'बड़ी राशि है — कृपया नीचे "दर्ज करें" बटन दबाकर सेव करें।',
+  confirm_unclear_retry: 'कृपया साफ़ बोलें, हाँ या नहीं।',
+  voice_navigate_home: 'होम स्क्रीन पर जा रहे हैं।',
+  voice_navigate_history: 'इतिहास दिखा रहा हूँ।',
+  voice_navigate_statement: 'हिसाब पर्ची दिखा रहा हूँ।',
+  history_voice_entry: '{date} को {site} पर {type} के {amount} रुपये दर्ज हुए।',
+  history_voice_no_site: 'बिना साइट के',
+  history_voice_empty: 'अभी कोई प्रविष्टि दर्ज नहीं है।',
+  history_voice_delete_screen: 'हटाने के लिए स्क्रीन पर हटाएँ बटन दबाएँ।',
+  large_amount_second_check: '{amount} रुपये। पक्का? हाँ बोलिए। {amount} रुपये।',
+  large_amount_cancelled: 'ठीक है, यह प्रविष्टि रद्द कर दी।',
+  large_amount_voice_confirmation: 'बड़ी राशि है — बोलकर पुष्टि के लिए दो बार साफ़ "हाँ" कहें।',
 
   /* ── Warnings shown on confirmation card ────────────────────── */
   warning_date_assumed_yesterday: 'तारीख़: कल मानी गई है',

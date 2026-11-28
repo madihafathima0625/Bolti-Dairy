@@ -213,6 +213,35 @@ html, body {
   width: 100%;
 }
 
+.voice-status-mirror {
+  min-width: 76px;
+  min-height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--primary-plum);
+}
+
+.voice-status-mirror.is-listening {
+  border-radius: var(--radius-full);
+  animation: micPulse 1.4s ease-in-out infinite;
+}
+
+.voice-status-mirror.is-confirming {
+  min-width: 180px;
+  min-height: 110px;
+  padding: 10px 18px;
+  border-radius: var(--radius-lg);
+  background-color: var(--confirm-green-bg);
+  color: var(--confirm-green);
+}
+
+.voice-status-amount {
+  font-size: 2rem;
+  font-weight: 800;
+}
+
 .mic-pulse-ring {
   position: relative;
   display: flex;
