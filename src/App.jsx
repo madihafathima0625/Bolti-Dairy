@@ -1,0 +1,222 @@
+import React, { useState, useEffect } from 'react';
+import { Header } from './components/Header';
+import { MicButton } from './components/MicButton';
+import { FinancialSummary } from './components/FinancialSummary';
+import { RecentActivity } from './components/RecentActivity';
+import { BottomNav } from './components/BottomNav';
+import { HistoryScreen } from './components/HistoryScreen';
+import { StatementScreen } from './components/StatementScreen';
+import { ConfirmationCard } from './components/ConfirmationCard';
+import { EditEntryForm } from './components/EditEntryForm';
+import { TypedUtteranceBar } from './components/TypedUtteranceBar';
+import { useVoiceFlow } from './hooks/useVoiceFlow';
+import {
+  totalEarned,
+  totalReceived,
+  pendingStatus,
+  sortedByDateDesc,
+  updateEntry,
+  removeEntry,
+} from './lib/ledger';
+import { saveEntries } from './lib/storage';
+import { t } from './i18n';
+
+export const App = () => {
+  const [activeTab, setActiveTab] = useState('home');
+  const voiceFlow = useVoiceFlow();
+  const [entries, setEntries] = useState(() => voiceFlow.entries);
+
+  useEffect(() => {
+    setEntries(voiceFlow.entries);
+  }, [voiceFlow.entries]);
+
+  const handleUpdateEntry = (id, changes) => {
+    const next = updateEntry(entries, id, changes);
+    saveEntries(next);
+    setEntries(next);
+  };
+
+  const handleDeleteEntry = (id) => {
+    const next = removeEntry(entries, id);
+    saveEntries(next);
+    setEntries(next);
+  };
+
+  const handleImportEntries = (importedList) => {
+    saveEntries(importedList);
+    setEntries(importedList);
+  };
+
+  const {
+    flowState,
+    persistent,
+    noHindiVoice,
+    showTypedFallback,
+    interimText,
+    draft,
+    warnings,
+    clarification,
+    answerText,
+    errorText,
+    isEditing,
+    handleMicTap,
+    submitTypedText,
+    confirmDraft,
+    cancelDraft,
+    openEdit,
+    closeEdit,
+    resolveClarification,
+    resetToIdle,
+  } = voiceFlow;
+
+  const earned = totalEarned(entries);
+  const received = totalReceived(entries);
+  const pendingInfo = pendingStatus(entries);
+  const sortedEntries = sortedByDateDesc(entries);
+
+  const summary = {
+    totalEarned: earned,
+    amountReceived: received,
+    pendingAmount: pendingInfo.rawAmount,
+  };
+
+  return (
+    <div className="app-container">
+      <Header />
+
+      {!persistent && (
+        <div className="notice-banner notice-amber no-print" role="status">
+          <span>{t('notice_not_persistent')}</span>
+        </div>
+      )}
+
+      {noHindiVoice && (
+        <div className="notice-banner notice-amber no-print" role="status">
+          <span>{t('notice_no_hindi_voice')}</span>
+        </div>
+      )}
+
+      <main className="main-content">
+        {activeTab === 'home' && (
+          <>
+            <MicButton
+              flowState={flowState}
+              interimText={interimText}
+              onMicClick={handleMicTap}
+            />
+
+            {errorText && (
+              <div className="error-banner" role="alert" data-testid="error-banner">
+                <p>{errorText}</p>
+              </div>
+            )}
+
+            {showTypedFallback && (
+              <div className="typed-fallback-wrapper">
+                <p className="typed-fallback-hint">{t('type_input_hint')}</p>
+                <TypedUtteranceBar onSubmit={submitTypedText} />
+              </div>
+            )}
+
+            {(flowState === 'answering' || flowState === 'saved') && answerText && (
+              <section
+                className="answer-card"
+                role="status"
+                aria-live="polite"
+                data-testid="answer-card"
+              >
+                <p className="answer-text">{answerText}</p>
+                <button
+                  type="button"
+                  className="action-btn btn-ghost answer-dismiss-btn"
+                  onClick={resetToIdle}
+                >
+                  {t('confirm_btn_cancel')}
+                </button>
+              </section>
+            )}
+
+            {flowState === 'clarifying' && clarification && (
+              <section
+                className="clarification-card"
+                role="region"
+                aria-live="polite"
+                data-testid="clarification-card"
+              >
+                <p className="clarification-question">{clarification.message}</p>
+
+                {clarification.options && clarification.options.length > 0 && (
+                  <div className="clarification-options">
+                    {clarification.options.map((opt) => (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        className="action-btn btn-secondary"
+                        onClick={() => resolveClarification(opt)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="clarification-actions">
+                  <button
+                    type="button"
+                    className="action-btn btn-primary"
+                    onClick={handleMicTap}
+                  >
+                    {t('clarify_listen_again')}
+                  </button>
+                  <button
+                    type="button"
+                    className="action-btn btn-ghost"
+                    onClick={cancelDraft}
+                  >
+                    {t('confirm_btn_cancel')}
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {flowState === 'confirming' && !isEditing && draft && (
+              <ConfirmationCard
+                draft={draft}
+                warnings={warnings}
+                onConfirm={confirmDraft}
+                onEdit={openEdit}
+                onCancel={cancelDraft}
+              />
+            )}
+
+            {isEditing && draft && (
+              <EditEntryForm
+                initialDraft={draft}
+                onSave={(edited) => confirmDraft(edited)}
+                onCancel={closeEdit}
+              />
+            )}
+
+            <FinancialSummary summary={summary} pendingInfo={pendingInfo} />
+            <RecentActivity records={sortedEntries} />
+          </>
+        )}
+
+        {activeTab === 'history' && (
+          <HistoryScreen
+            entries={entries}
+            onUpdateEntry={handleUpdateEntry}
+            onDeleteEntry={handleDeleteEntry}
+            onImportEntries={handleImportEntries}
+          />
+        )}
+
+        {activeTab === 'statement' && <StatementScreen entries={entries} />}
+      </main>
+
+      <BottomNav activeTab={activeTab} onTabChange={setActiveTab} />
+    </div>
+  );
+};
+
+export default App;

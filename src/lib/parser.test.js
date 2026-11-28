@@ -1,0 +1,329 @@
+import { describe, it, expect } from 'vitest';
+import {
+  normalize,
+  parseAmounts,
+  parseConfirmation,
+  parseUtterance
+} from './parser';
+
+const FIXED_TODAY = '2026-11-28';
+
+describe('Bolti Diary - Hindi Utterance Parser Module', () => {
+  describe('normalize()', () => {
+    it('handles NFC, lowercase Latin, Devanagari numerals, commas, and nukta variations', () => {
+      // Nuktas: ज़->ज, ड़->ड, ढ़->ढ
+      expect(normalize('मज़दूरी और दिहाड़ी')).toBe('मजदूरी और दिहाडी');
+      expect(normalize('साढ़े तीन सौ')).toBe('साढे तीन सौ');
+      expect(normalize('डेढ़ सौ')).toBe('डेढ सौ');
+
+      // Chandrabindu / Anusvara: हाँ -> हां
+      expect(normalize('हाँ ठीक है')).toBe('हां ठीक है');
+
+      // Currency variations: रुपए / रुपया / रूपये -> रुपये
+      expect(normalize('350 रुपए दिए')).toBe('350 रुपये दिए');
+      expect(normalize('200 रुपया मिला')).toBe('200 रुपये मिला');
+      expect(normalize('Rs. 500')).toBe('rs 500');
+
+      // Devanagari digits to ASCII 0-9
+      expect(normalize('१२०० रुपये')).toBe('1200 रुपये');
+      expect(normalize('३५०')).toBe('350');
+
+      // Commas inside numbers removed
+      expect(normalize('₹1,200 दिए')).toBe('₹1200 दिए');
+      expect(normalize('1,50,000')).toBe('150000');
+
+      // Punctuation stripped while keeping ₹, alphanumeric, spaces
+      expect(normalize('आज, शर्मा जी ने 500 रुपये दिए! क्या?')).toBe('आज शर्मा जी ने 500 रुपये दिए क्या');
+
+      // Empty and null handling
+      expect(normalize('')).toBe('');
+      expect(normalize(null)).toBe('');
+    });
+  });
+
+  describe('parseAmounts() table-driven numbers and fractions', () => {
+    const amountCases = [
+      { text: '350', expected: 350, hasCurrency: false, unit: false },
+      { text: '₹350', expected: 350, hasCurrency: true, unit: false },
+      { text: '350 रुपये', expected: 350, hasCurrency: true, unit: false },
+      { text: 'Rs 350', expected: 350, hasCurrency: true, unit: false },
+      { text: 'rs. 350', expected: 350, hasCurrency: true, unit: false },
+      { text: '₹1,200', expected: 1200, hasCurrency: true, unit: false },
+      { text: '१२०० रुपये', expected: 1200, hasCurrency: true, unit: false },
+      // Compound numbers
+      { text: 'तीन सौ पचास रुपये', expected: 350, hasCurrency: true, unit: false },
+      { text: 'बारह सौ रुपये', expected: 1200, hasCurrency: true, unit: false },
+      { text: 'पंद्रह सौ रुपये', expected: 1500, hasCurrency: true, unit: false },
+      { text: 'एक हज़ार दो सौ', expected: 1200, hasCurrency: false, unit: false },
+      { text: 'दो हज़ार रुपये', expected: 2000, hasCurrency: true, unit: false },
+      // Fractions
+      { text: 'सवा सौ रुपये', expected: 125, hasCurrency: true, unit: false },
+      { text: 'डेढ़ सौ रुपये', expected: 150, hasCurrency: true, unit: false },
+      { text: 'ढाई सौ रुपये', expected: 250, hasCurrency: true, unit: false },
+      { text: 'साढ़े तीन सौ रुपये', expected: 350, hasCurrency: true, unit: false },
+      { text: 'डेढ़ हज़ार रुपये', expected: 1500, hasCurrency: true, unit: false },
+      { text: 'ढाई हज़ार रुपये', expected: 2500, hasCurrency: true, unit: false },
+      // Units check (should mark followedByUnit: true)
+      { text: '8 घंटे', expected: 8, hasCurrency: false, unit: true },
+      { text: '2 दिन', expected: 2, hasCurrency: false, unit: true },
+      { text: '5 बजे', expected: 5, hasCurrency: false, unit: true }
+    ];
+
+    amountCases.forEach(({ text, expected, hasCurrency, unit }) => {
+      it(`parses "${text}" -> ${expected} (hasCurrency: ${hasCurrency}, unit: ${unit})`, () => {
+        const candidates = parseAmounts(text);
+        expect(candidates).toHaveLength(1);
+        expect(candidates[0].value).toBe(expected);
+        expect(Number.isInteger(candidates[0].value)).toBe(true);
+        expect(candidates[0].hasCurrencyWord).toBe(hasCurrency);
+        expect(candidates[0].followedByUnit).toBe(unit);
+      });
+    });
+  });
+
+  describe('parseConfirmation()', () => {
+    const confirmationTable = [
+      { text: 'हाँ', expected: 'yes' },
+      { text: 'हां', expected: 'yes' },
+      { text: 'हां जी', expected: 'yes' },
+      { text: 'ठीक है', expected: 'yes' },
+      { text: 'सही है', expected: 'yes' },
+      { text: 'दर्ज करो', expected: 'yes' },
+      { text: 'दर्ज कर दो', expected: 'yes' },
+      { text: 'yes', expected: 'yes' },
+      { text: 'ok', expected: 'yes' },
+      { text: 'नहीं', expected: 'no' },
+      { text: 'नही', expected: 'no' },
+      { text: 'जी नहीं', expected: 'no' },
+      { text: 'गलत', expected: 'no' },
+      { text: 'रद्द', expected: 'no' },
+      { text: 'cancel', expected: 'no' },
+      { text: 'no', expected: 'no' },
+      // Negation wins if both yes and no appear
+      { text: 'ठीक नहीं', expected: 'no' },
+      { text: 'हाँ नहीं', expected: 'no' },
+      { text: 'सही नहीं है', expected: 'no' },
+      // Unclear
+      { text: 'शायद', expected: 'unclear' },
+      { text: 'पता नहीं क्या', expected: 'no' }, // contains नहीं -> no
+      { text: 'सोचता हूँ', expected: 'unclear' },
+      { text: '', expected: 'unclear' }
+    ];
+
+    confirmationTable.forEach(({ text, expected }) => {
+      it(`evaluates confirmation "${text}" -> "${expected}"`, () => {
+        expect(parseConfirmation(text)).toBe(expected);
+      });
+    });
+  });
+
+  describe('parseUtterance() - Required Core Specs (Today fixed to 2026-11-28)', () => {
+    it('parses work statement with site and amount: "आज शर्मा जी के साइट पे काम किया, 350 रुपये"', () => {
+      const res = parseUtterance('आज शर्मा जी के साइट पे काम किया, 350 रुपये', { today: FIXED_TODAY });
+      expect(res.intent).toBe('work');
+      expect(res.amount).toBe(350);
+      expect(res.site).toBe('शर्मा जी');
+      expect(res.date).toBe('2026-11-28');
+      expect(res.needsClarification).toBe(false);
+    });
+
+    it('parses payment statement: "शर्मा जी ने 200 रुपये दिए"', () => {
+      const res = parseUtterance('शर्मा जी ने 200 रुपये दिए', { today: FIXED_TODAY });
+      expect(res.intent).toBe('payment');
+      expect(res.amount).toBe(200);
+      expect(res.site).toBe('शर्मा जी');
+      expect(res.date).toBe('2026-11-28');
+      expect(res.warnings).toContain('date_defaulted_today');
+      expect(res.needsClarification).toBe(false);
+    });
+
+    it('flags ambiguous intent when both work and payment cues appear: "आज 8 घंटे काम किया, 700 रुपये मिले"', () => {
+      const res = parseUtterance('आज 8 घंटे काम किया, 700 रुपये मिले', { today: FIXED_TODAY });
+      expect(res.intent).toBe('ambiguous');
+      expect(res.needsClarification).toBe('intent_ambiguous');
+      // Hours 8 must NOT be treated as amount; amount must be null on clarification
+      expect(res.hours).toBe(8);
+      expect(res.amount).toBeNull();
+      expect(res.date).toBe('2026-11-28');
+    });
+
+    it('parses yesterday date with warning: "कल 400 रुपये की दिहाड़ी की"', () => {
+      const res = parseUtterance('कल 400 रुपये की दिहाड़ी की', { today: FIXED_TODAY });
+      expect(res.intent).toBe('work');
+      expect(res.amount).toBe(400);
+      expect(res.date).toBe('2026-11-27');
+      expect(res.warnings).toContain('date_assumed_yesterday');
+      expect(res.needsClarification).toBe(false);
+    });
+
+    it('parses advance cue winning over payment cue: "डेढ़ सौ रुपये एडवांस मिले"', () => {
+      const res = parseUtterance('डेढ़ सौ रुपये एडवांस मिले', { today: FIXED_TODAY });
+      expect(res.intent).toBe('advance');
+      expect(res.amount).toBe(150);
+      expect(res.needsClarification).toBe(false);
+    });
+
+    it('parses currency symbols and Devanagari numerals: "₹1,200 दिए" and "१२०० रुपये दिए"', () => {
+      const res1 = parseUtterance('₹1,200 दिए', { today: FIXED_TODAY });
+      expect(res1.intent).toBe('payment');
+      expect(res1.amount).toBe(1200);
+
+      const res2 = parseUtterance('१२०० रुपये दिए', { today: FIXED_TODAY });
+      expect(res2.intent).toBe('payment');
+      expect(res2.amount).toBe(1200);
+    });
+
+    it('parses compound number words: "बारह सौ रुपये मिले"', () => {
+      const res = parseUtterance('बारह सौ रुपये मिले', { today: FIXED_TODAY });
+      expect(res.intent).toBe('payment');
+      expect(res.amount).toBe(1200);
+      expect(res.needsClarification).toBe(false);
+    });
+
+    it('requests clarification when amount is missing: "आज काम किया"', () => {
+      const res = parseUtterance('आज काम किया', { today: FIXED_TODAY });
+      expect(res.intent).toBe('work');
+      expect(res.amount).toBeNull();
+      expect(res.needsClarification).toBe('amount_missing');
+    });
+
+    it('requests clarification when multiple distinct amounts appear: "300 या 400 रुपये की दिहाड़ी"', () => {
+      const res = parseUtterance('300 या 400 रुपये की दिहाड़ी', { today: FIXED_TODAY });
+      expect(res.intent).toBe('work');
+      expect(res.amount).toBeNull();
+      expect(res.needsClarification).toBe('amount_multiple');
+    });
+
+    it('parses the four query phrasings cleanly with no amount needed', () => {
+      // 1. query_earned
+      const qEarned = parseUtterance('कुल कमाई कितनी हुई', { today: FIXED_TODAY });
+      expect(qEarned.intent).toBe('query_earned');
+      expect(qEarned.amount).toBeNull();
+      expect(qEarned.needsClarification).toBe(false);
+
+      // 2. query_received
+      const qReceived = parseUtterance('कितने पैसे मिले', { today: FIXED_TODAY });
+      expect(qReceived.intent).toBe('query_received');
+      expect(qReceived.amount).toBeNull();
+      expect(qReceived.needsClarification).toBe(false);
+
+      // 3. query_pending
+      const qPending1 = parseUtterance('मेरे कितने पैसे बाकी हैं', { today: FIXED_TODAY });
+      expect(qPending1.intent).toBe('query_pending');
+      expect(qPending1.amount).toBeNull();
+      expect(qPending1.needsClarification).toBe(false);
+
+      const qPending2 = parseUtterance('कितने पैसे बाकी', { today: FIXED_TODAY });
+      expect(qPending2.intent).toBe('query_pending');
+
+      // 4. query_days
+      const qDays = parseUtterance('कितने दिन काम किया', { today: FIXED_TODAY });
+      expect(qDays.intent).toBe('query_days');
+      expect(qDays.amount).toBeNull();
+      expect(qDays.needsClarification).toBe(false);
+    });
+
+    it('handles empty string, null and gibberish without crashing', () => {
+      const emptyRes = parseUtterance('', { today: FIXED_TODAY });
+      expect(emptyRes.intent).toBe('unknown');
+      expect(emptyRes.amount).toBeNull();
+      expect(emptyRes.needsClarification).toBe('intent_unclear');
+
+      const nullRes = parseUtterance(null, { today: FIXED_TODAY });
+      expect(nullRes.intent).toBe('unknown');
+      expect(nullRes.needsClarification).toBe('intent_unclear');
+
+      const gibberishRes = parseUtterance('qwerty zxcvb 987654???', { today: FIXED_TODAY });
+      expect(gibberishRes.intent).toBe('unknown');
+      expect(gibberishRes.needsClarification).toBe('intent_unclear');
+    });
+  });
+
+  describe('parseUtterance() - 12 Additional Realistic Variants', () => {
+    it('1. Mixed Hindi-English line: "Aaj Sharma ji site pe full day kaam kiya, 600 rupees"', () => {
+      const res = parseUtterance('Aaj Sharma ji site pe full day kaam kiya, 600 rupees', { today: FIXED_TODAY });
+      expect(res.intent).toBe('work');
+      expect(res.amount).toBe(600);
+      expect(res.site).toBe('Sharma ji');
+      expect(res.date).toBe('2026-11-28');
+      expect(res.needsClarification).toBe(false);
+    });
+
+    it('2. Hinglish advance: "Contractor ne 500 advance diya"', () => {
+      const res = parseUtterance('Contractor ne 500 advance diya', { today: FIXED_TODAY });
+      expect(res.intent).toBe('advance');
+      expect(res.amount).toBe(500);
+      expect(res.needsClarification).toBe(false);
+    });
+
+    it('3. Two days ago (परसों) date: "परसों 500 रुपये मजदूरी की"', () => {
+      const res = parseUtterance('परसों 500 रुपये मजदूरी की', { today: FIXED_TODAY });
+      expect(res.intent).toBe('work');
+      expect(res.amount).toBe(500);
+      expect(res.date).toBe('2026-11-26');
+      expect(res.warnings).toContain('date_assumed_past');
+    });
+
+    it('4. Days ago relative date: "तीन दिन पहले 450 रुपये की दिहाड़ी की"', () => {
+      const res = parseUtterance('तीन दिन पहले 450 रुपये की दिहाड़ी की', { today: FIXED_TODAY });
+      expect(res.intent).toBe('work');
+      expect(res.amount).toBe(450);
+      expect(res.date).toBe('2026-11-25');
+    });
+
+    it('5. Large amount warning (> 50,000): "ठेकेदार ने 60000 रुपये दिए"', () => {
+      const res = parseUtterance('ठेकेदार ने 60000 रुपये दिए', { today: FIXED_TODAY });
+      expect(res.intent).toBe('payment');
+      expect(res.amount).toBe(60000);
+      expect(res.warnings).toContain('large_amount');
+    });
+
+    it('6. Bare number with no currency word warning: "आज काम किया 400"', () => {
+      const res = parseUtterance('आज काम किया 400', { today: FIXED_TODAY });
+      expect(res.intent).toBe('work');
+      expect(res.amount).toBe(400);
+      expect(res.warnings).toContain('no_currency_word');
+    });
+
+    it('7. Fraction ढाई सौ (250): "ढाई सौ रुपये पेशगी ली"', () => {
+      const res = parseUtterance('ढाई सौ रुपये पेशगी ली', { today: FIXED_TODAY });
+      expect(res.intent).toBe('advance');
+      expect(res.amount).toBe(250);
+    });
+
+    it('8. Fraction सवा सौ (125): "सवा सौ रुपये दिए"', () => {
+      const res = parseUtterance('सवा सौ रुपये दिए', { today: FIXED_TODAY });
+      expect(res.intent).toBe('payment');
+      expect(res.amount).toBe(125);
+    });
+
+    it('9. Compound thousands fraction: "ढाई हजार रुपये मिले"', () => {
+      const res = parseUtterance('ढाई हजार रुपये मिले', { today: FIXED_TODAY });
+      expect(res.intent).toBe('payment');
+      expect(res.amount).toBe(2500);
+    });
+
+    it('10. Contractor name with "ने": "रमेश ठेकेदार ने 1000 रुपये दिए"', () => {
+      const res = parseUtterance('रमेश ठेकेदार ने 1000 रुपये दिए', { today: FIXED_TODAY });
+      expect(res.intent).toBe('payment');
+      expect(res.amount).toBe(1000);
+      expect(res.site).toBe('रमेश ठेकेदार');
+    });
+
+    it('11. Sector site with address number: "सेक्टर 62 साइट पे काम किया, 500 रुपये"', () => {
+      const res = parseUtterance('सेक्टर 62 साइट पे काम किया, 500 रुपये', { today: FIXED_TODAY });
+      expect(res.intent).toBe('work');
+      expect(res.amount).toBe(500);
+      expect(res.site).toBe('सेक्टर 62');
+      expect(res.needsClarification).toBe(false);
+    });
+
+    it('12. Workday with hours: "आज 10 घंटे काम किया, 650 रुपये"', () => {
+      const res = parseUtterance('आज 10 घंटे काम किया, 650 रुपये', { today: FIXED_TODAY });
+      expect(res.intent).toBe('work');
+      expect(res.hours).toBe(10);
+      expect(res.amount).toBe(650);
+      expect(res.needsClarification).toBe(false);
+    });
+  });
+});
