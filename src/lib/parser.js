@@ -362,14 +362,39 @@ export function parseAmounts(text) {
   return candidates;
 }
 
+const YES_CONFIRMATION_PHRASES = [
+  'हाँ', 'हां', 'हा', 'हान', 'haan', 'han', 'ha', 'haa',
+  'जी', 'जी हाँ', 'जी हां', 'हाँ जी', 'हां जी',
+  'ठीक', 'ठीक है', 'ठीक है जी', 'सही', 'सही है',
+  'बिल्कुल', 'बिलकुल', 'पक्का', 'ओके', 'ओके जी',
+  'ok', 'okay', 'yes', 'yep', 'yup',
+  'कर दो', 'करदो', 'कर दीजिए', 'दर्ज करो', 'दर्ज कर दो', 'दर्ज करें',
+  'सेव', 'save', 'हो गया', 'चलेगा', 'चलो', 'अच्छा', 'अच्छा जी',
+].map((phrase) => normalize(phrase).split(/\s+/));
+
+const NO_CONFIRMATION_PHRASES = [
+  'नहीं', 'नही', 'नहि', 'नही जी', 'नहीं जी', 'जी नहीं', 'जी नही',
+  'ना', 'ना ना', 'नाही', 'नइ', 'नई', 'nahi', 'nahin', 'nhi', 'nahi ji',
+  'na', 'no', 'nope', 'मत', 'मत करो', 'मत करना', 'रहने दो', 'छोड़ो',
+  'छोड़ दो', 'गलत', 'ग़लत', 'गलत है', 'रद्द', 'रद्द करो', 'कैंसिल',
+  'cancel', 'बंद करो',
+].map((phrase) => normalize(phrase).split(/\s+/));
+
+const CONFIRMATION_FILLER_WORDS = new Set(['जी', 'भैया', 'भाई', 'सर']);
+
+function containsWordPhrase(tokens, phrases) {
+  return phrases.some((phrase) => {
+    for (let start = 0; start <= tokens.length - phrase.length; start += 1) {
+      if (phrase.every((word, offset) => tokens[start + offset] === word)) {
+        return true;
+      }
+    }
+    return false;
+  });
+}
+
 /**
- * Parses confirmation response from user.
- * 
- * Rules:
- * - yes cues: हाँ, हां, haan, ha, जी, जी हाँ, ठीक है, सही, सही है, सेव, दर्ज करो/कर दो, yes, ok
- * - no cues: नहीं, नही, ना, मत, गलत, रद्द, cancel, no, जी नहीं
- * - Negation wins if both yes and no cues appear (e.g. "ठीक नहीं")
- * - Anything else -> 'unclear'
+ * Parses whole-word affirmative and negative cues; negation takes precedence.
  *
  * @param {string} text
  * @returns {'yes' | 'no' | 'unclear'}
@@ -378,25 +403,13 @@ export function parseConfirmation(text) {
   const norm = normalize(text);
   if (!norm) return 'unclear';
 
-  const yesTokens = ['हाँ', 'हां', 'haan', 'ha', 'जी', 'जी हां', 'ठीक है', 'ठीक', 'सही', 'सही है', 'सेव', 'दर्ज करो', 'दर्ज कर दो', 'दर्ज करें', 'yes', 'ok', 'okay'];
-  const noTokens = ['नहीं', 'नही', 'ना', 'मत', 'गलत', 'रद्द', 'cancel', 'no', 'जी नहीं', 'जी नही', 'nahin', 'nahi'];
-
-  let hasNo = false;
-  let hasYes = false;
-
-  for (const token of noTokens) {
-    if (norm === token || new RegExp(`(?:^|\\s)${token}(?:\\s|$)`, 'i').test(norm)) {
-      hasNo = true;
-      break;
-    }
+  const tokens = norm.split(/\s+/);
+  while (tokens.length > 1 && CONFIRMATION_FILLER_WORDS.has(tokens[tokens.length - 1])) {
+    tokens.pop();
   }
 
-  for (const token of yesTokens) {
-    if (norm === token || new RegExp(`(?:^|\\s)${token}(?:\\s|$)`, 'i').test(norm)) {
-      hasYes = true;
-      break;
-    }
-  }
+  const hasNo = containsWordPhrase(tokens, NO_CONFIRMATION_PHRASES);
+  const hasYes = containsWordPhrase(tokens, YES_CONFIRMATION_PHRASES);
 
   // Negation wins if both appear
   if (hasNo) return 'no';

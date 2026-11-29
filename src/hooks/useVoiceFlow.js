@@ -108,10 +108,6 @@ function numberToHindiWords(value) {
   return String(value);
 }
 
-function isClearSpokenYes(text) {
-  return /^(?:हाँ|हां|haan|ha|जी हाँ|जी हां)$/i.test(normalize(text));
-}
-
 function getNavigationCommand(text) {
   const norm = normalize(text);
   if (/^(?:होम|होम दिखाओ|होम पर जाओ)$/i.test(norm)) return 'home';
@@ -757,7 +753,8 @@ export function createVoiceFlowController(deps = {}) {
       }
 
       if (state.warnings.includes('large_amount')) {
-        if (state.largeConfirmStage === 1 && isClearSpokenYes(text)) {
+        const decision = parseConfirmation(text);
+        if (state.largeConfirmStage === 1 && decision === 'yes') {
           const amountWords = numberToHindiWords(state.draft.amount);
           setState({ largeConfirmStage: 2, reaskCount: 0 });
           await speakAndMaybeListen(
@@ -766,7 +763,7 @@ export function createVoiceFlowController(deps = {}) {
           );
           return;
         }
-        if (state.largeConfirmStage === 2 && isClearSpokenYes(text)) {
+        if (state.largeConfirmStage === 2 && decision === 'yes') {
           await confirmDraft();
           return;
         }
@@ -779,10 +776,13 @@ export function createVoiceFlowController(deps = {}) {
           largeConfirmStage: 0,
           editAmountPending: false,
         });
-        await speakAndMaybeListen(t('large_amount_cancelled'), {
-          listenAfter: true,
-          context: 'utterance',
-        });
+        await speakAndMaybeListen(
+          t(decision === 'no' ? 'partner_speak_again' : 'large_amount_cancelled'),
+          {
+            listenAfter: true,
+            context: 'utterance',
+          }
+        );
         return;
       }
 
@@ -930,27 +930,6 @@ export function createVoiceFlowController(deps = {}) {
         warnings: [],
       });
       await speakAndMaybeListen(answer, { listenAfter: true });
-      return;
-    }
-
-    if (
-      ['work', 'payment', 'advance', 'ambiguous'].includes(parsed.intent)
-      && (parsed.warnings || []).includes('date_defaulted_today')
-    ) {
-      const message = t('clarify_date_missing');
-      setState({
-        flowState: 'clarifying',
-        listenContext: 'clarify',
-        draft: null,
-        warnings: [],
-        clarification: {
-          reason: 'date_missing',
-          message,
-          options: [],
-          parsed,
-        },
-      });
-      await speakAndMaybeListen(message, { listenAfter: true, context: 'clarify' });
       return;
     }
 

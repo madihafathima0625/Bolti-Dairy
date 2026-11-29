@@ -56,8 +56,8 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     window.history.replaceState({}, '', '/?debug=1');
     const debugRender = render(<App />);
     expect(screen.getByTestId('voice-debug')).toBeInTheDocument();
-    expect(screen.getByText('Last interim')).toBeInTheDocument();
-    expect(screen.getByText('Last speech error')).toBeInTheDocument();
+    expect(screen.getByText('अधूरा वाक्य')).toBeInTheDocument();
+    expect(screen.getByText('आवाज़ की आख़िरी त्रुटि')).toBeInTheDocument();
     debugRender.unmount();
     window.history.replaceState({}, '', '/');
   });

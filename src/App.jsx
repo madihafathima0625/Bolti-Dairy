@@ -122,16 +122,16 @@ export const App = () => {
 
       {showVoiceDebug && (
         <details className="voice-debug-strip no-print" data-testid="voice-debug">
-          <summary>Voice debug (?debug=1)</summary>
+          <summary>{t('debug_voice_title')}</summary>
           <dl>
-            <dt>Last interim</dt><dd>{voiceFlow.lastInterimTranscript || '—'}</dd>
-            <dt>Last final</dt><dd>{voiceFlow.lastFinalTranscript || '—'}</dd>
-            <dt>Parsed intent</dt><dd>{voiceFlow.lastParsedIntent || '—'}</dd>
-            <dt>Needs clarification</dt><dd>{String(voiceFlow.lastNeedsClarification ?? '—')}</dd>
-            <dt>Flow state</dt><dd>{voiceFlow.flowState}</dd>
-            <dt>Listen context</dt><dd>{voiceFlow.listenContext}</dd>
-            <dt>Speaking</dt><dd>{String(voiceFlow.isSpeaking)}</dd>
-            <dt>Last speech error</dt><dd>{voiceFlow.lastSpeechErrorCode || '—'}</dd>
+            <dt>{t('debug_last_interim')}</dt><dd>{voiceFlow.lastInterimTranscript || '—'}</dd>
+            <dt>{t('debug_last_final')}</dt><dd>{voiceFlow.lastFinalTranscript || '—'}</dd>
+            <dt>{t('debug_parsed_intent')}</dt><dd>{voiceFlow.lastParsedIntent || '—'}</dd>
+            <dt>{t('debug_needs_clarification')}</dt><dd>{String(voiceFlow.lastNeedsClarification ?? '—')}</dd>
+            <dt>{t('debug_flow_state')}</dt><dd>{voiceFlow.flowState}</dd>
+            <dt>{t('debug_listen_context')}</dt><dd>{voiceFlow.listenContext}</dd>
+            <dt>{t('debug_is_speaking')}</dt><dd>{String(voiceFlow.isSpeaking)}</dd>
+            <dt>{t('debug_last_speech_error')}</dt><dd>{voiceFlow.lastSpeechErrorCode || '—'}</dd>
           </dl>
         </details>
       )}

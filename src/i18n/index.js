@@ -13,10 +13,11 @@ const dictionaries = {
 };
 
 let currentLocale = 'hi';
+const MISSING_TRANSLATION_FALLBACK = 'समझ नहीं आया, फिर से बोलिए';
 
 /**
  * Translates a key using the active locale dictionary.
- * Falls back to the key itself if missing.
+ * Falls back to a Hindi prompt if the key is missing.
  *
  * @param {string} key
  * @param {Record<string, string | number>} [params]
@@ -25,8 +26,8 @@ let currentLocale = 'hi';
 export function t(key, params = {}) {
   const dict = dictionaries[currentLocale] || hi;
   let template = dict[key];
-  if (typeof template !== 'string') {
-    return key;
+  if (typeof template !== 'string' || template === key) {
+    return MISSING_TRANSLATION_FALLBACK;
   }
 
   for (const [paramKey, paramValue] of Object.entries(params)) {

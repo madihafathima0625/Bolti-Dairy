@@ -141,6 +141,15 @@ describe('useVoiceFlow / createVoiceFlowController', () => {
     expect(st.entries[0].amount).toBe(400);
   });
 
+  it('accepts a whole-word slang affirmative after readback', async () => {
+    const { ctrl } = setup();
+    await ctrl.handleTranscript('आज 400 रुपये की दिहाड़ी की');
+    await ctrl.handleTranscript('okay');
+
+    expect(ctrl.getState().entries).toHaveLength(1);
+    expect(ctrl.getState().entries[0].amount).toBe(400);
+  });
+
   it('(h) unclear reply in confirming -> not saved', async () => {
     const { ctrl } = setup();
     await ctrl.handleTranscript('आज 400 रुपये की दिहाड़ी की');
@@ -311,7 +320,7 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     expect(ctrl.getState().errorCode).toBeNull();
   });
 
-  it('no discards draft, speaks "फिर से बोलिए", and auto-listens', async () => {
+  it('no discards draft, acknowledges in Hindi, and auto-listens', async () => {
     const { ctrl, speechIn, speechOut } = setupPartner();
 
     await ctrl.handleMicTap();
@@ -322,7 +331,8 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     await speechIn.triggerFinal('नहीं');
     expect(ctrl.getState().entries).toHaveLength(0);
     expect(ctrl.getState().draft).toBeNull();
-    expect(speechOut.speak).toHaveBeenLastCalledWith('फिर से बोलिए', { lang: 'hi-IN' });
+    expect(speechOut.speak).toHaveBeenLastCalledWith('ठीक है, फिर से बोलिए', { lang: 'hi-IN' });
+    expect(ctrl.getState().flowState).toBe('listening');
     expect(speechIn.start.mock.calls.length).toBe(startsBefore + 1);
   });
 
@@ -535,19 +545,47 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     expect(ctrl.getState().flowState).toBe('listening');
   });
 
-  it('requires an explicitly spoken date before confirming an entry', async () => {
-    const { ctrl, speechIn } = setupPartner();
+  it('confirms a payment without a date word using today and reads back "आज"', async () => {
+    const { ctrl, speechIn, speechOut } = setupPartner();
     await ctrl.handleMicTap();
     await speechIn.triggerFinal('शर्मा जी ने 200 रुपये दिए');
 
-    expect(ctrl.getState().clarification.reason).toBe('date_missing');
-    expect(ctrl.getState().draft).toBeNull();
-    expect(ctrl.getState().entries).toHaveLength(0);
-
-    await speechIn.triggerFinal('कल');
     expect(ctrl.getState().flowState).toBe('confirming');
-    expect(ctrl.getState().draft.date).toBe('2026-11-27');
+    expect(ctrl.getState().draft.date).toBe('2026-11-28');
     expect(ctrl.getState().draft.amount).toBe(200);
+    expect(ctrl.getState().draft.site).toBe('शर्मा जी');
+    expect(ctrl.getState().warnings).not.toContain('date_defaulted_today');
+    expect(ctrl.getState().entries).toHaveLength(0);
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      expect.stringContaining('आज'),
+      { lang: 'hi-IN' }
+    );
+  });
+
+  it('confirms work without a date word using today', async () => {
+    const { ctrl, speechIn } = setupPartner();
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('शर्मा जी के साइट पे काम किया 350 रुपये');
+
+    expect(ctrl.getState().flowState).toBe('confirming');
+    expect(ctrl.getState().draft.date).toBe('2026-11-28');
+    expect(ctrl.getState().draft.amount).toBe(350);
+    expect(ctrl.getState().draft.site).toBe('शर्मा जी');
+    expect(ctrl.getState().entries).toHaveLength(0);
+  });
+
+  it.each([
+    ['कल 400 रुपये की दिहाड़ी की', '2026-11-27', 'date_assumed_yesterday'],
+    ['परसों 400 रुपये की दिहाड़ी की', '2026-11-26', 'date_assumed_past'],
+  ])('confirms "%s" with its date warning', async (utterance, date, warning) => {
+    const { ctrl, speechIn } = setupPartner();
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal(utterance);
+
+    expect(ctrl.getState().flowState).toBe('confirming');
+    expect(ctrl.getState().draft.date).toBe(date);
+    expect(ctrl.getState().warnings).toContain(warning);
+    expect(ctrl.getState().entries).toHaveLength(0);
   });
 
   it('cancels a large amount when the first reply is unclear', async () => {
@@ -559,14 +597,18 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     expect(ctrl.getState().entries).toHaveLength(0);
   });
 
-  it('cancels a large amount when the second reply is not a clear yes', async () => {
-    const { ctrl, speechIn } = setupPartner();
+  it('cancels a large amount on no and asks for a fresh utterance', async () => {
+    const { ctrl, speechIn, speechOut } = setupPartner();
     await ctrl.handleMicTap();
     await speechIn.triggerFinal('आज 60000 रुपये काम किया');
     await speechIn.triggerFinal('हाँ');
     await speechIn.triggerFinal('नहीं');
     expect(ctrl.getState().draft).toBeNull();
     expect(ctrl.getState().entries).toHaveLength(0);
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      'ठीक है, फिर से बोलिए',
+      { lang: 'hi-IN' }
+    );
   });
 
   it('reads recent history from saved entries', async () => {

@@ -82,38 +82,45 @@ describe('Bolti Diary - Hindi Utterance Parser Module', () => {
   });
 
   describe('parseConfirmation()', () => {
-    const confirmationTable = [
-      { text: 'हाँ', expected: 'yes' },
-      { text: 'हां', expected: 'yes' },
-      { text: 'हां जी', expected: 'yes' },
-      { text: 'ठीक है', expected: 'yes' },
-      { text: 'सही है', expected: 'yes' },
-      { text: 'दर्ज करो', expected: 'yes' },
-      { text: 'दर्ज कर दो', expected: 'yes' },
-      { text: 'yes', expected: 'yes' },
-      { text: 'ok', expected: 'yes' },
-      { text: 'नहीं', expected: 'no' },
-      { text: 'नही', expected: 'no' },
-      { text: 'जी नहीं', expected: 'no' },
-      { text: 'गलत', expected: 'no' },
-      { text: 'रद्द', expected: 'no' },
-      { text: 'cancel', expected: 'no' },
-      { text: 'no', expected: 'no' },
-      // Negation wins if both yes and no appear
-      { text: 'ठीक नहीं', expected: 'no' },
-      { text: 'हाँ नहीं', expected: 'no' },
-      { text: 'सही नहीं है', expected: 'no' },
-      // Unclear
-      { text: 'शायद', expected: 'unclear' },
-      { text: 'पता नहीं क्या', expected: 'no' }, // contains नहीं -> no
-      { text: 'सोचता हूँ', expected: 'unclear' },
-      { text: '', expected: 'unclear' }
+    const yesPhrases = [
+      'हाँ', 'हां', 'हा', 'हान', 'haan', 'han', 'ha', 'haa',
+      'जी', 'जी हाँ', 'जी हां', 'हाँ जी', 'हां जी',
+      'ठीक', 'ठीक है', 'ठीक है जी', 'सही', 'सही है',
+      'बिल्कुल', 'बिलकुल', 'पक्का', 'ओके', 'ओके जी',
+      'ok', 'okay', 'yes', 'yep', 'yup',
+      'कर दो', 'करदो', 'कर दीजिए', 'दर्ज करो', 'दर्ज कर दो', 'दर्ज करें',
+      'सेव', 'save', 'हो गया', 'चलेगा', 'चलो', 'अच्छा', 'अच्छा जी',
+      'हाँ भैया', 'okay सर',
+    ];
+    const noPhrases = [
+      'नहीं', 'नही', 'नहि', 'नही जी', 'नहीं जी', 'जी नहीं', 'जी नही',
+      'ना', 'ना ना', 'नाही', 'नइ', 'नई', 'nahi', 'nahin', 'nhi', 'nahi ji',
+      'na', 'no', 'nope', 'मत', 'मत करो', 'मत करना', 'रहने दो', 'छोड़ो',
+      'छोड़ दो', 'गलत', 'ग़लत', 'गलत है', 'रद्द', 'रद्द करो', 'कैंसिल',
+      'cancel', 'बंद करो', 'नहीं भाई',
     ];
 
-    confirmationTable.forEach(({ text, expected }) => {
-      it(`evaluates confirmation "${text}" -> "${expected}"`, () => {
-        expect(parseConfirmation(text)).toBe(expected);
-      });
+    it.each(yesPhrases)('recognizes affirmative phrase "%s"', (text) => {
+      expect(parseConfirmation(text)).toBe('yes');
+    });
+
+    it.each(noPhrases)('recognizes negative phrase "%s"', (text) => {
+      expect(parseConfirmation(text)).toBe('no');
+    });
+
+    it.each([
+      ['ठीक नहीं', 'no'],
+      ['हाँ नहीं', 'no'],
+      ['सही नहीं है', 'no'],
+      ['पता नहीं क्या', 'no'],
+      ['बनाना', 'unclear'],
+      ['रहा', 'unclear'],
+      ['नमस्ते', 'unclear'],
+      ['शायद', 'unclear'],
+      ['सोचता हूँ', 'unclear'],
+      ['', 'unclear'],
+    ])('evaluates mixed/unclear reply "%s"', (text, expected) => {
+      expect(parseConfirmation(text)).toBe(expected);
     });
   });
 
