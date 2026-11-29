@@ -130,7 +130,7 @@ export function start({
       armAutoStopTimer();
     }
 
-    if (finalTranscript && !interimTranscript) {
+    if (finalTranscript) {
       receivedFinal = true;
       clearAutoStopTimer();
       if (typeof onFinal === 'function') {

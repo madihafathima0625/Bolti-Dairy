@@ -26,13 +26,23 @@ import {
   removeEntry,
 } from './lib/ledger';
 import { saveEntries } from './lib/storage';
+import { prepareForUserAction } from './lib/userAction';
 import { t } from './i18n';
 
 const SEEN_GUIDE_KEY = 'bolti-diary:seenGuide';
+const PRIVACY_NOTICE_KEY = 'bolti-diary:privacyNoticeSeen';
 
 function readSeenGuideFlag() {
   try {
     return typeof window !== 'undefined' && Boolean(window.localStorage?.getItem(SEEN_GUIDE_KEY));
+  } catch {
+    return false;
+  }
+}
+
+function readPrivacyNoticeFlag() {
+  try {
+    return typeof window !== 'undefined' && Boolean(window.localStorage?.getItem(PRIVACY_NOTICE_KEY));
   } catch {
     return false;
   }
@@ -80,6 +90,8 @@ export const App = () => {
     new URLSearchParams(window.location.search).get('debug') === '1';
   const [entries, setEntries] = useState(() => voiceFlow.entries);
   const [seenGuide, setSeenGuide] = useState(() => readSeenGuideFlag());
+  const [privacyNoticeSeen, setPrivacyNoticeSeen] = useState(() => readPrivacyNoticeFlag());
+  const [showPrivacyNotice, setShowPrivacyNotice] = useState(() => !readPrivacyNoticeFlag());
 
   const handleDismissGuide = () => {
     setSeenGuide(true);
@@ -144,6 +156,35 @@ export const App = () => {
     setActiveTab(nextTab);
   };
 
+  const handleUserActionCapture = (event) => {
+    const result = prepareForUserAction(
+      event.target,
+      voiceFlow.interruptForUserAction
+    );
+    if (result === 'suppressed') {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
+  const handlePartnerMicTap = () => {
+    if (!privacyNoticeSeen) {
+      setShowPrivacyNotice(true);
+      return;
+    }
+    handleMicTap();
+  };
+
+  const dismissPrivacyNotice = () => {
+    try {
+      window.localStorage?.setItem(PRIVACY_NOTICE_KEY, '1');
+    } catch {
+      // The notice may still be dismissed for this session.
+    }
+    setPrivacyNoticeSeen(true);
+    setShowPrivacyNotice(false);
+  };
+
   const earned = totalEarned(entries);
   const received = totalReceived(entries);
   const pendingInfo = pendingStatus(entries);
@@ -156,7 +197,7 @@ export const App = () => {
   };
 
   return (
-    <div className="app-container">
+    <div className="app-container" lang="hi" onClickCapture={handleUserActionCapture}>
       <Header />
 
       {showVoiceDebug && (
@@ -190,6 +231,23 @@ export const App = () => {
       <main className="main-content">
         {activeTab === 'home' && (
           <>
+            {showPrivacyNotice && (
+              <aside className="privacy-notice" role="status" data-testid="privacy-notice">
+                <p>{t('privacy_mic_notice')}</p>
+                <button
+                  type="button"
+                  className="action-btn btn-primary"
+                  onClick={dismissPrivacyNotice}
+                >
+                  {t('privacy_notice_dismiss')}
+                </button>
+              </aside>
+            )}
+            {privacyNoticeSeen && (
+              <p className="privacy-footer" data-testid="privacy-footer">
+                {t('privacy_mic_notice')}
+              </p>
+            )}
             {entries.length === 0 && !seenGuide && (
               <PictureGuide onDismiss={handleDismissGuide} />
             )}
@@ -200,7 +258,7 @@ export const App = () => {
               speakingText={speakingText}
               interimText={interimText}
               draft={draft}
-              onMicClick={handleMicTap}
+              onMicClick={handlePartnerMicTap}
             />
 
             <section className="quick-ask-section" aria-label={t('quick_ask_title')}>
@@ -272,6 +330,7 @@ export const App = () => {
                 className="answer-card"
                 role="status"
                 aria-live="polite"
+                lang="hi"
                 data-testid="answer-card"
               >
                 <p className="answer-text">{answerText}</p>
@@ -290,6 +349,7 @@ export const App = () => {
                 className="clarification-card"
                 role="region"
                 aria-live="polite"
+                lang="hi"
                 data-testid="clarification-card"
               >
                 <p className="clarification-question">{clarification.message}</p>

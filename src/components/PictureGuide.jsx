@@ -9,7 +9,7 @@ export const PictureGuide = ({ onDismiss }) => {
   const handleListenGuide = async () => {
     const text = t('guide_speak_all');
     const res = await speechOutput.speak(text, { lang: 'hi-IN' });
-    if (res && !res.spoken) {
+    if (res && !res.spoken && res.reason !== 'cancelled') {
       setSpokenFallback(text);
     }
   };

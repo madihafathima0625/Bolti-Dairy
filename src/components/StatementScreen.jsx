@@ -35,6 +35,7 @@ export const StatementScreen = ({
 }) => {
   const [localSite, setLocalSite] = useState('');
   const [localPeriod, setLocalPeriod] = useState('all');
+  const [sharePreviewText, setSharePreviewText] = useState('');
   const selectedSite = controlledSite ?? localSite;
   const selectedPeriod = controlledPeriod ?? localPeriod;
   const setSelectedSite = onSelectedSiteChange || setLocalSite;
@@ -72,8 +73,6 @@ export const StatementScreen = ({
     }
     return entries;
   }, [entries, selectedPeriod]);
-
-  const filter = selectedSite ? { site: selectedSite } : undefined;
 
   const periodAndSiteFilter = (item) =>
     (!selectedSite || (item.site || '').trim().toLowerCase() === selectedSite.trim().toLowerCase());
@@ -116,20 +115,31 @@ export const StatementScreen = ({
     );
   };
 
-  const shareStatement = () => {
+  const buildShareText = () => {
     const siteText = selectedSite || t('statement_site_all');
-    const text =
+    return (
       `${t('app_name')} — ${t('statement_title')}\n${siteText} · ${periodLabel}\n` +
       `${t('statement_total_earned')}: ₹${formatRupee(earned)}\n` +
       `${t('statement_total_received')}: ₹${formatRupee(received)}\n` +
       `${t('statement_pending_label')}: ₹${formatRupee(status.amount)}\n` +
-      t('statement_disclaimer');
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      navigator.share({ title: t('statement_title'), text }).catch(() => {});
-      return;
-    }
-    if (typeof window !== 'undefined') {
-      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+      t('statement_disclaimer')
+    );
+  };
+
+  const shareStatement = () => {
+    setSharePreviewText(buildShareText());
+  };
+
+  const confirmShareStatement = () => {
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function'
+    ) {
+      navigator.share({
+        title: t('statement_title'),
+        text: sharePreviewText,
+      }).catch(() => {});
+      setSharePreviewText('');
     }
   };
 
@@ -186,7 +196,12 @@ export const StatementScreen = ({
           </div>
         </div>
         <div className="statement-action-row no-print">
-          <button type="button" className="action-btn btn-secondary" onClick={speakStatement}>
+          <button
+            type="button"
+            className="action-btn btn-secondary"
+            data-speech-action="true"
+            onClick={speakStatement}
+          >
             <SpeakerIcon size={22} />
             <span>{t('statement_speak_btn')}</span>
           </button>
@@ -195,6 +210,26 @@ export const StatementScreen = ({
             <span>{t('statement_share_btn')}</span>
           </button>
         </div>
+        {sharePreviewText && (
+          <section className="share-preview no-print" role="region" aria-label={t('statement_share_preview_title')}>
+            <p className="share-preview-question">{t('statement_share_confirm_question')}</p>
+            <pre className="share-preview-text">{sharePreviewText}</pre>
+            {typeof navigator !== 'undefined' && typeof navigator.share === 'function' ? (
+              <div className="statement-action-row">
+                <button type="button" className="action-btn btn-primary" onClick={confirmShareStatement}>
+                  {t('statement_share_confirm_btn')}
+                </button>
+                <button type="button" className="action-btn btn-ghost" onClick={() => setSharePreviewText('')}>
+                  {t('confirm_btn_cancel')}
+                </button>
+              </div>
+            ) : (
+              <p className="share-preview-guidance" role="status">
+                {t('statement_share_pdf_guidance')}
+              </p>
+            )}
+          </section>
+        )}
       </div>
 
       {/* Totals Summary */}

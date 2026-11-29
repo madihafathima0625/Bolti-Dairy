@@ -164,7 +164,7 @@ describe('speechInput', () => {
     expect(onFinal).toHaveBeenCalledTimes(1);
   });
 
-  it('waits for all segments to finalize before forwarding a complete utterance', () => {
+  it('delivers finals even when a trailing result remains interim', () => {
     let instance;
     window.SpeechRecognition = vi.fn().mockImplementation(function () {
       this.start = vi.fn();
@@ -182,15 +182,25 @@ describe('speechInput', () => {
         { isFinal: false, 0: { transcript: '350 रुपये' } },
       ],
     });
-    expect(onFinal).not.toHaveBeenCalled();
+    expect(onFinal).toHaveBeenCalledWith('आज शर्मा जी के साइट पे काम किया');
+  });
 
-    instance.onresult({
-      resultIndex: 1,
-      results: [
-        { isFinal: true, 0: { transcript: 'आज शर्मा जी के साइट पे काम किया' } },
-        { isFinal: true, 0: { transcript: '350 रुपये' } },
-      ],
+  it('onerror followed by onend reports no duplicate final and ends once', () => {
+    let instance;
+    window.SpeechRecognition = vi.fn().mockImplementation(function () {
+      this.start = vi.fn();
+      this.stop = vi.fn();
+      this.abort = vi.fn();
+      instance = this;
     });
-    expect(onFinal).toHaveBeenCalledWith('आज शर्मा जी के साइट पे काम किया 350 रुपये');
+    const onError = vi.fn();
+    const onEnd = vi.fn();
+    start({ onError, onEnd });
+
+    instance.onerror({ error: 'no-speech' });
+    instance.onend();
+
+    expect(onError).toHaveBeenCalledWith('no_speech');
+    expect(onEnd).toHaveBeenCalledTimes(1);
   });
 });

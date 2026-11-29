@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createVoiceFlowController } from './useVoiceFlow';
 import { totalEarned, totalReceived, pending } from '../lib/ledger';
 import { loadEntries, saveEntries, isPersistent, clearMemoryStore } from '../lib/storage';
+import { prepareForUserAction } from '../lib/userAction';
 
 function makeMockSpeechInput({ supported = true } = {}) {
   let handlers = {};
@@ -213,6 +214,7 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     onDeleteEntry,
     onVoiceDeleteRequest,
     onVoiceEditRequest,
+    storage,
   } = {}) {
     const speechIn = makeMockSpeechInput({ supported: true });
     let pendingSpeakResolvers = [];
@@ -241,7 +243,7 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     const ctrl = createVoiceFlowController({
       speechInput: speechIn,
       speechOutput: speechOut,
-      storage: { loadEntries, saveEntries, isPersistent },
+      storage: storage || { loadEntries, saveEntries, isPersistent },
       getToday: () => '2026-11-28',
       autoListen,
       noVoiceDelayMs: 0,
@@ -330,6 +332,32 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     expect(ctrl.getState().sessionActive).toBe(true);
     ctrl.stopConversation();
     expect(ctrl.getState().errorCode).toBeNull();
+  });
+
+  it('keeps a confirmed entry in memory but warns if local save fails', async () => {
+    const { ctrl, speechIn, speechOut } = setupPartner({
+      storage: {
+        loadEntries: () => [],
+        saveEntries: () => false,
+        isPersistent: () => true,
+      },
+    });
+
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('आज 400 रुपये काम किया');
+    await speechIn.triggerFinal('हाँ');
+
+    expect(ctrl.getState().entries).toHaveLength(1);
+    expect(ctrl.getState().entries[0].amount).toBe(400);
+    expect(ctrl.getState().persistent).toBe(false);
+    expect(ctrl.getState().showTypedFallback).toBe(true);
+    expect(ctrl.getState().errorText).toBe(
+      'सेव नहीं हो पाया। कृपया बैकअप डाउनलोड करें।'
+    );
+    expect(speechOut.speak).toHaveBeenCalledWith(
+      'सेव नहीं हो पाया। कृपया बैकअप डाउनलोड करें।',
+      { lang: 'hi-IN' }
+    );
   });
 
   it('no discards draft, acknowledges in Hindi, and auto-listens', async () => {
@@ -528,6 +556,112 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     resolvers[1]({ spoken: true });
     await currentTurn;
     expect(ctrl.getState().isSpeaking).toBe(false);
+  });
+
+  it('does not auto-listen from a stale speech completion after a user action starts a newer turn', async () => {
+    const speechIn = makeMockSpeechInput();
+    const resolvers = [];
+    const speechOut = {
+      ...makeMockSpeechOutput(),
+      speak: vi.fn(() => new Promise((resolve) => resolvers.push(resolve))),
+    };
+    const ctrl = createVoiceFlowController({
+      speechInput: speechIn,
+      speechOutput: speechOut,
+      storage: { loadEntries, saveEntries, isPersistent },
+      getToday: () => '2026-11-28',
+      autoListen: true,
+      echoDelayMs: 0,
+    });
+    createdControllers.push(ctrl);
+
+    const firstSpeaker = ctrl.handleMicTap();
+    const speakerButton = document.createElement('button');
+    speakerButton.className = 'speaker-icon-btn';
+    document.body.appendChild(speakerButton);
+    expect(prepareForUserAction(speakerButton, ctrl.interruptForUserAction)).toBe('prepared');
+    speakerButton.remove();
+    const secondSpeaker = ctrl.handleTranscript('आज 350 रुपये काम किया');
+
+    resolvers[0]({ spoken: true });
+    await firstSpeaker;
+    expect(speechIn.start).not.toHaveBeenCalled();
+
+    resolvers[1]({ spoken: true });
+    await secondSpeaker;
+    expect(speechIn.start).toHaveBeenCalledTimes(1);
+    expect(ctrl.getState().listenContext).toBe('confirm');
+  });
+
+  it('interrupts readback before confirm and saves the draft exactly once', async () => {
+    const speechIn = makeMockSpeechInput();
+    const save = vi.fn(() => true);
+    const resolvers = [];
+    const speechOut = {
+      ...makeMockSpeechOutput(),
+      speak: vi.fn(() => new Promise((resolve) => resolvers.push(resolve))),
+    };
+    const ctrl = createVoiceFlowController({
+      speechInput: speechIn,
+      speechOutput: speechOut,
+      storage: { loadEntries, saveEntries: save, isPersistent },
+      getToday: () => '2026-11-28',
+      autoListen: false,
+    });
+    createdControllers.push(ctrl);
+
+    const readback = ctrl.handleTranscript('आज 350 रुपये काम किया');
+    ctrl.interruptForUserAction();
+    speechIn.abort();
+    speechOut.cancel();
+    const confirming = ctrl.confirmDraft();
+
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(ctrl.getState().entries).toHaveLength(1);
+    resolvers[0]({ spoken: true });
+    await readback;
+    expect(ctrl.getState().isSpeaking).toBe(true);
+
+    resolvers[1]({ spoken: true });
+    await confirming;
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(ctrl.getState().entries).toHaveLength(1);
+  });
+
+  it('a mic tap during speech interrupts everything and stops the session', async () => {
+    const speechIn = makeMockSpeechInput();
+    let resolveGreeting;
+    const speechOut = {
+      ...makeMockSpeechOutput(),
+      speak: vi.fn(() => new Promise((resolve) => {
+        resolveGreeting = resolve;
+      })),
+    };
+    const ctrl = createVoiceFlowController({
+      speechInput: speechIn,
+      speechOutput: speechOut,
+      storage: { loadEntries, saveEntries, isPersistent },
+      getToday: () => '2026-11-28',
+      autoListen: true,
+    });
+    createdControllers.push(ctrl);
+    const greeting = ctrl.handleMicTap();
+
+    expect(ctrl.getState().isSpeaking).toBe(true);
+    ctrl.interruptForUserAction();
+    speechIn.abort();
+    speechOut.cancel();
+    await ctrl.handleMicTap();
+    resolveGreeting({ spoken: false, reason: 'cancelled' });
+    await greeting;
+
+    expect(ctrl.getState()).toMatchObject({
+      flowState: 'idle',
+      isSpeaking: false,
+      sessionActive: false,
+    });
+    expect(speechIn.abort).toHaveBeenCalled();
+    expect(speechOut.cancel).toHaveBeenCalled();
   });
 
   it('does not treat a delete word inside a work utterance as a delete command', async () => {

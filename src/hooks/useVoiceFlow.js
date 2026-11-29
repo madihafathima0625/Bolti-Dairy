@@ -304,6 +304,7 @@ export function createVoiceFlowController(deps = {}) {
 
   let epoch = 0;
   let silenceTimer = null;
+  let restartTimer = null;
   let wakeLock = null;
   let wakeLockGeneration = 0;
 
@@ -338,7 +339,6 @@ export function createVoiceFlowController(deps = {}) {
     editAmountPending: false,
     largeConfirmStage: 0,
     partnerAction: null,
-    partnerAction: null,
   };
 
   function emit() {
@@ -359,6 +359,13 @@ export function createVoiceFlowController(deps = {}) {
     if (silenceTimer !== null) {
       clearTimeout(silenceTimer);
       silenceTimer = null;
+    }
+  }
+
+  function clearRestartTimer() {
+    if (restartTimer !== null) {
+      clearTimeout(restartTimer);
+      restartTimer = null;
     }
   }
 
@@ -465,6 +472,7 @@ export function createVoiceFlowController(deps = {}) {
   function stopConversation() {
     epoch += 1;
     clearSessionSilenceTimer();
+    clearRestartTimer();
     releaseWakeLock();
     speechIn.abort();
     speechOut.cancel();
@@ -485,6 +493,25 @@ export function createVoiceFlowController(deps = {}) {
       sessionActive: false,
       editAmountPending: false,
       largeConfirmStage: 0,
+    });
+  }
+
+  function interruptForUserAction() {
+    epoch += 1;
+    clearSessionSilenceTimer();
+    clearRestartTimer();
+    const flowState = state.flowState === 'listening'
+      ? state.listenContext === 'confirm'
+        ? 'confirming'
+        : state.listenContext === 'clarify' || state.listenContext === 'edit_amount'
+          ? 'clarifying'
+          : 'idle'
+      : state.flowState;
+    setState({
+      flowState,
+      isSpeaking: false,
+      speakingText: '',
+      interimText: '',
     });
   }
 
@@ -615,7 +642,9 @@ export function createVoiceFlowController(deps = {}) {
       onEnd: () => {
         if (myEpoch !== epoch) return;
         if (state.sessionActive && !gotFinal && !state.isSpeaking) {
-          setTimeout(() => {
+          clearRestartTimer();
+          restartTimer = setTimeout(() => {
+            restartTimer = null;
             if (myEpoch === epoch && state.sessionActive && !state.isSpeaking && state.flowState !== 'listening') {
               startListening({ context });
             }
@@ -1240,7 +1269,28 @@ export function createVoiceFlowController(deps = {}) {
     }
 
     const nextEntries = addEntry(state.entries, result.entry);
-    storageApi.saveEntries(nextEntries);
+    const savedPersistently = storageApi.saveEntries(nextEntries);
+    if (savedPersistently !== true) {
+      setState({
+        flowState: 'error',
+        listenContext: 'utterance',
+        entries: nextEntries,
+        draft: null,
+        warnings: [],
+        isEditing: false,
+        editAmountPending: false,
+        largeConfirmStage: 0,
+        persistent: false,
+        showTypedFallback: true,
+        answerText: '',
+        errorCode: 'save_failed',
+        errorText: t('save_failed_persistence_warning'),
+      });
+      await speakAndMaybeListen(t('save_failed_persistence_warning'), {
+        listenAfter: false,
+      });
+      return { ok: false, entry: result.entry, persistent: false, error: 'persistence' };
+    }
     const savedMsg = buildSavedMessage(result.entry.type, nextEntries);
     const fullSavedSpeech = `${savedMsg} ${t('partner_anything_else')}`;
 
@@ -1343,6 +1393,7 @@ export function createVoiceFlowController(deps = {}) {
   function dispose() {
     epoch += 1;
     clearSessionSilenceTimer();
+    clearRestartTimer();
     releaseWakeLock();
     speechIn.abort();
     speechOut.cancel();
@@ -1357,6 +1408,7 @@ export function createVoiceFlowController(deps = {}) {
     confirmDraft,
     cancelDraft,
     stopConversation,
+    interruptForUserAction,
     openEdit,
     closeEdit,
     resolveClarification,
@@ -1398,6 +1450,7 @@ export function useVoiceFlow(options = {}) {
     confirmDraft: useCallback((override) => ctrl.confirmDraft(override), [ctrl]),
     cancelDraft: useCallback(() => ctrl.cancelDraft(), [ctrl]),
     stopConversation: useCallback(() => ctrl.stopConversation(), [ctrl]),
+    interruptForUserAction: useCallback(() => ctrl.interruptForUserAction(), [ctrl]),
     openEdit: useCallback(() => ctrl.openEdit(), [ctrl]),
     closeEdit: useCallback(() => ctrl.closeEdit(), [ctrl]),
     resolveClarification: useCallback((opt) => ctrl.resolveClarification(opt), [ctrl]),

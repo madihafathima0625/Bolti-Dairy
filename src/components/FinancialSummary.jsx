@@ -65,7 +65,7 @@ export const FinancialSummary = ({
   const speakFigure = async (text) => {
     setSpokenFallback('');
     const res = await speechOutput.speak(text, { lang: 'hi-IN' });
-    if (res && !res.spoken) {
+    if (res && !res.spoken && res.reason !== 'cancelled') {
       setSpokenFallback(text);
     }
   };

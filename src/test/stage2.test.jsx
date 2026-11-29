@@ -172,8 +172,9 @@ describe('HistoryScreen', () => {
     expect(screen.queryByTestId('history-delete-confirm-e1')).not.toBeInTheDocument();
   });
 
-  it('automatically keeps the entry when the delete panel is idle for 15 seconds', () => {
+  it('automatically keeps the entry when the delete panel is idle for 30 seconds', async () => {
     vi.useFakeTimers();
+    vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
     const onDelete = vi.fn();
 
     render(
@@ -187,10 +188,50 @@ describe('HistoryScreen', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'हटाएँ' })[0]);
     expect(screen.getByTestId('history-delete-confirm-e1')).toBeInTheDocument();
-    act(() => vi.advanceTimersByTime(15000));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    act(() => vi.advanceTimersByTime(30000));
 
     expect(screen.queryByTestId('history-delete-confirm-e1')).not.toBeInTheDocument();
     expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it('pauses the delete timeout while delete confirmation speech is playing', () => {
+    vi.useFakeTimers();
+    vi.spyOn(speechOutput, 'speak').mockImplementation(
+      () => new Promise(() => {})
+    );
+    const onDelete = vi.fn();
+    render(
+      <HistoryScreen
+        entries={makeEntries()}
+        onUpdateEntry={vi.fn()}
+        onDeleteEntry={onDelete}
+        onImportEntries={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: 'हटाएँ' })[0]);
+    act(() => vi.advanceTimersByTime(30000));
+    expect(screen.getByTestId('history-delete-confirm-e1')).toBeInTheDocument();
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it('Escape cancels the delete panel and the default focus is keep', () => {
+    render(
+      <HistoryScreen
+        entries={makeEntries()}
+        onUpdateEntry={vi.fn()}
+        onDeleteEntry={vi.fn()}
+        onImportEntries={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: 'हटाएँ' })[0]);
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'नहीं, रखो' })
+    );
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('history-delete-confirm-e1')).not.toBeInTheDocument();
   });
 
   it('shows backup explanations and reads them aloud from the speaker buttons', () => {
@@ -268,6 +309,27 @@ describe('HistoryScreen', () => {
     expect(onImport).not.toHaveBeenCalled();
   });
 
+  it('canceling restore keeps the existing entries', async () => {
+    const onImport = vi.fn();
+    render(
+      <HistoryScreen
+        entries={makeEntries()}
+        onUpdateEntry={vi.fn()}
+        onDeleteEntry={vi.fn()}
+        onImportEntries={onImport}
+      />
+    );
+    const validJson = exportJson(makeEntries());
+    const goodFile = new File([validJson], 'backup.json', { type: 'application/json' });
+    fireEvent.change(screen.getByTestId('backup-file-input'), { target: { files: [goodFile] } });
+    await waitFor(() =>
+      expect(screen.getByTestId('import-confirm-dialog')).toBeInTheDocument()
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'रद्द करें' }));
+    expect(onImport).not.toHaveBeenCalled();
+    expect(screen.getByTestId('history-row-e1')).toBeInTheDocument();
+  });
+
   it('import valid JSON asks for confirmation before replacing', async () => {
     const onImport = vi.fn();
     render(
@@ -293,6 +355,14 @@ describe('HistoryScreen', () => {
     expect(screen.getByText(/3 प्रविष्टियाँ मिली/i)).toBeInTheDocument();
     expect(onImport).not.toHaveBeenCalled();
 
+    if (!globalThis.URL.createObjectURL) {
+      globalThis.URL.createObjectURL = vi.fn(() => 'blob:test');
+      globalThis.URL.revokeObjectURL = vi.fn();
+    }
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'बैकअप डाउनलोड करें' }).at(-1)
+    );
+
     fireEvent.click(screen.getByText('हाँ, वापस लाएँ'));
     expect(onImport).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'e1' })]));
   });
@@ -300,6 +370,35 @@ describe('HistoryScreen', () => {
 
 // ── Statement Screen ─────────────────────────────────────────────
 describe('StatementScreen', () => {
+  it('requires share preview confirmation and never opens a URL fallback', () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    if ('share' in navigator) delete navigator.share;
+    render(<StatementScreen entries={makeEntries()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'व्हाट्सऐप / शेयर' }));
+    expect(screen.getByText('यह जानकारी भेजें?')).toBeInTheDocument();
+    expect(screen.getByText(/कुल कमाई: ₹500/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'भेजें' })).not.toBeInTheDocument();
+    expect(screen.getByText(/प्रिंट \/ PDF का इस्तेमाल करें/)).toBeInTheDocument();
+    expect(openSpy).not.toHaveBeenCalled();
+  });
+
+  it('calls navigator.share only after the share preview is confirmed', () => {
+    const shareMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: shareMock,
+    });
+    render(<StatementScreen entries={makeEntries()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'व्हाट्सऐप / शेयर' }));
+    expect(shareMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'भेजें' }));
+    expect(shareMock).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'मज़दूरी विवरण', text: expect.stringContaining('कुल कमाई') })
+    );
+  });
+
   it('reads the statement and offers a share action', async () => {
     const speakSpy = vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
     render(<StatementScreen entries={makeEntries()} />);

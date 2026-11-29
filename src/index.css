@@ -315,6 +315,25 @@ html, body {
   gap: 8px;
 }
 
+.privacy-notice {
+  background: var(--amber-tint);
+  border: 2px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  color: var(--text-main);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  line-height: 1.45;
+}
+
+.privacy-footer {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+  text-align: center;
+}
+
 .quick-ask-secondary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1144,6 +1163,39 @@ html, body {
   gap: 8px;
 }
 
+.share-preview {
+  background: var(--card-bg);
+  border: 2px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.share-preview-question {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.share-preview-text {
+  white-space: pre-wrap;
+  font-family: var(--font-base);
+  color: var(--text-main);
+  line-height: 1.45;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.share-preview-guidance {
+  color: var(--amber-text);
+  background: var(--amber-tint);
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+}
+
 .backup-cards {
   display: flex;
   flex-direction: column;
@@ -1869,4 +1921,33 @@ html, body {
 .history-amount-large {
   font-size: 1.75rem;
   font-weight: 800;
+}
+
+.error-boundary-screen {
+  min-height: 100vh;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 24px 16px;
+  background: var(--bg-primary);
+  color: var(--text-main);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  text-align: center;
+}
+
+.error-boundary-message {
+  font-size: 1.15rem;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mic-pulse-ring.is-listening,
+  .mic-pulse-ring.is-listening::before,
+  .main-mic-button.is-listening {
+    animation: none;
+  }
 }

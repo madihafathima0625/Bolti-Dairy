@@ -73,16 +73,16 @@ export function validateEntry(input) {
     };
   }
 
-  // 2. Amount check (must be a positive integer, strictly numbers, never floats or strings)
+  // 2. Amount check (positive, safe integer rupee amount)
   if (
     typeof input.amount !== 'number' ||
-    Number.isNaN(input.amount) ||
-    !Number.isInteger(input.amount) ||
-    input.amount <= 0
+    !Number.isSafeInteger(input.amount) ||
+    input.amount <= 0 ||
+    input.amount > 10000000
   ) {
     return {
       ok: false,
-      error: 'Amount must be a positive integer rupee amount (e.g. 350).'
+      error: 'राशि 1 से 1 करोड़ रुपये के बीच होनी चाहिए।'
     };
   }
 
@@ -112,6 +112,9 @@ export function validateEntry(input) {
     if (typeof input.site !== 'string') {
       return { ok: false, error: 'Site must be a string if provided.' };
     }
+    if (input.site.trim().length > 100) {
+      return { ok: false, error: 'साइट का नाम 100 अक्षरों से ज़्यादा नहीं हो सकता।' };
+    }
     normalizedSite = input.site.trim();
   }
 
@@ -121,7 +124,25 @@ export function validateEntry(input) {
     if (typeof input.note !== 'string') {
       return { ok: false, error: 'Note must be a string if provided.' };
     }
+    if (input.note.trim().length > 300) {
+      return { ok: false, error: 'नोट 300 अक्षरों से ज़्यादा नहीं हो सकता।' };
+    }
     normalizedNote = input.note.trim();
+  }
+
+  // 7. ID check
+  if (Object.prototype.hasOwnProperty.call(input, 'id') &&
+      (typeof input.id !== 'string' || input.id.trim().length === 0)) {
+    return { ok: false, error: 'प्रविष्टि की पहचान खाली नहीं हो सकती।' };
+  }
+
+  // 8. createdAt check
+  if (Object.prototype.hasOwnProperty.call(input, 'createdAt') &&
+      input.createdAt !== undefined &&
+      input.createdAt !== null &&
+      (typeof input.createdAt !== 'string' || input.createdAt.trim().length === 0 ||
+       Number.isNaN(Date.parse(input.createdAt)))) {
+    return { ok: false, error: 'प्रविष्टि की समय जानकारी सही नहीं है।' };
   }
 
   const validatedEntry = {

@@ -66,6 +66,14 @@ describe('Bolti Diary - Ledger Module', () => {
       expect(res.error).toMatch(/Invalid entry type/i);
     });
 
+    it('rejects amounts over 10 million and oversized site or note fields', () => {
+      expect(createEntry({ type: 'work', amount: 10000001, date: '2026-11-28' }).ok).toBe(false);
+      expect(createEntry({ type: 'work', amount: 350, date: '2026-11-28', site: 'x'.repeat(101) }).ok).toBe(false);
+      expect(createEntry({ type: 'work', amount: 350, date: '2026-11-28', note: 'x'.repeat(301) }).ok).toBe(false);
+      expect(createEntry({ type: 'work', amount: 350, date: '2026-11-28', id: '   ' }).ok).toBe(false);
+      expect(createEntry({ type: 'work', amount: 350, date: '2026-11-28', createdAt: 'not-a-date' }).ok).toBe(false);
+    });
+
     it('rejects invalid amounts: 0, negative, decimal, NaN, strings', () => {
       // 0
       expect(createEntry({ type: 'work', amount: 0, date: '2026-11-28' }).ok).toBe(false);

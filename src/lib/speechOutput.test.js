@@ -66,6 +66,53 @@ describe('speechOutput', () => {
     expect(res).toEqual({ spoken: true });
   });
 
+  it('only starts the newest speech when two calls arrive before voices load', async () => {
+    const utterances = [];
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        getVoices: () => [{ lang: 'hi-IN', name: 'Hindi' }],
+        speak: vi.fn((utterance) => utterances.push(utterance)),
+        cancel: vi.fn(),
+      },
+      configurable: true,
+    });
+
+    const first = speak('पहला जवाब');
+    const second = speak('दूसरा जवाब');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(await first).toEqual({ spoken: false, reason: 'cancelled' });
+    expect(utterances).toHaveLength(1);
+    expect(utterances[0].text).toBe('दूसरा जवाब');
+
+    utterances[0].onend();
+    expect(await second).toEqual({ spoken: true });
+  });
+
+  it('does not let an older utterance completion settle a newer speech', async () => {
+    const utterances = [];
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        getVoices: () => [{ lang: 'hi-IN', name: 'Hindi' }],
+        speak: vi.fn((utterance) => utterances.push(utterance)),
+        cancel: vi.fn(),
+      },
+      configurable: true,
+    });
+
+    const first = speak('पहला');
+    await vi.advanceTimersByTimeAsync(0);
+    const second = speak('दूसरा');
+    await vi.advanceTimersByTimeAsync(0);
+    utterances[0].onend();
+
+    expect(await first).toEqual({ spoken: false, reason: 'cancelled' });
+    expect(utterances).toHaveLength(2);
+    expect(utterances[1].text).toBe('दूसरा');
+    utterances[1].onend();
+    expect(await second).toEqual({ spoken: true });
+  });
+
   it('resolves on error without hanging', async () => {
     let spokenUtterance;
     Object.defineProperty(window, 'speechSynthesis', {

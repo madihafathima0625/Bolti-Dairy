@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import App from '../App';
 import * as speechOutput from '../lib/speechOutput';
 import { clearMemoryStore, saveEntries } from '../lib/storage';
+import { AppErrorBoundary } from '../main';
 
 const componentsRoot = resolve(process.cwd(), 'src', 'components');
 
@@ -67,6 +68,21 @@ describe('UI accessibility and quick asks', () => {
     render(<App />);
     const text = (document.body.textContent || '').replace('बोलती डायरी', '');
     expect(text).not.toMatch(/[A-Za-z]/);
+  });
+
+  it('shows the Hindi error boundary fallback for a throwing child', () => {
+    const ThrowingChild = () => {
+      throw new Error('test failure');
+    };
+    render(
+      <AppErrorBoundary>
+        <ThrowingChild />
+      </AppErrorBoundary>
+    );
+    expect(
+      screen.getByText('कुछ गड़बड़ हो गई। आपका हिसाब सुरक्षित है। ऐप फिर से खोलें।')
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ऐप फिर से खोलें' })).toBeInTheDocument();
   });
 
   it('keeps hex color literals out of component files', () => {

@@ -153,6 +153,9 @@ export function importJson(text) {
   if (typeof text !== 'string') {
     return { ok: false, error: 'Import content must be a JSON string.' };
   }
+  if (text.length > 1000000) {
+    return { ok: false, error: 'बैकअप फ़ाइल बहुत बड़ी है। 10 लाख अक्षरों से छोटी फ़ाइल चुनें।' };
+  }
 
   let parsed;
   try {
@@ -164,8 +167,12 @@ export function importJson(text) {
   if (!Array.isArray(parsed)) {
     return { ok: false, error: 'Import data must be a JSON array of diary entries.' };
   }
+  if (parsed.length > 5000) {
+    return { ok: false, error: 'बैकअप में 5000 से ज़्यादा प्रविष्टियाँ नहीं हो सकतीं।' };
+  }
 
   const validEntries = [];
+  const seenIds = new Set();
   for (let i = 0; i < parsed.length; i++) {
     const check = validateEntry(parsed[i]);
     if (!check.ok) {
@@ -174,6 +181,10 @@ export function importJson(text) {
         error: `Invalid entry at index ${i}: ${check.error}`
       };
     }
+    if (seenIds.has(check.entry.id)) {
+      return { ok: false, error: 'बैकअप में एक ही प्रविष्टि की पहचान दो बार है।' };
+    }
+    seenIds.add(check.entry.id);
     validEntries.push(check.entry);
   }
 

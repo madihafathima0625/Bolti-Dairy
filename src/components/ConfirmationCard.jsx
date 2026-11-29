@@ -61,7 +61,7 @@ export const ConfirmationCard = ({
       readbackText ||
       `${t('confirm_field_type')}: ${t(confirmationTypeKey)}, ${t('confirm_field_amount')} ₹${formatRupee(draft.amount)}, ${t('confirm_field_date')} ${draft.date}, ${t('confirm_field_site')} ${draft.site || t('confirm_site_missing')}. ${t('confirm_readback_question')}`;
     const res = await speechOutput.speak(text, { lang: 'hi-IN' });
-    if (res && !res.spoken) {
+    if (res && !res.spoken && res.reason !== 'cancelled') {
       setSpokenFallback(text);
     }
   };
@@ -71,6 +71,7 @@ export const ConfirmationCard = ({
       className="confirmation-card"
       role="region"
       aria-label={t(titleKey)}
+      lang="hi"
       data-testid="confirmation-card"
     >
       <div className="confirmation-header">

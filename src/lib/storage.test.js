@@ -103,6 +103,23 @@ describe('Bolti Diary - Storage Module', () => {
     expect(loaded[0].amount).toBe(500);
   });
 
+  it('rejects duplicate IDs and oversized import payloads', () => {
+    const duplicate = [
+      { id: 'same-id', type: 'work', amount: 350, date: '2026-11-20', createdAt: '2026-11-20T10:00:00.000Z' },
+      { id: 'same-id', type: 'payment', amount: 200, date: '2026-11-21', createdAt: '2026-11-21T10:00:00.000Z' },
+    ];
+    expect(importJson(JSON.stringify(duplicate)).ok).toBe(false);
+    expect(importJson(' '.repeat(1000001)).ok).toBe(false);
+    const many = Array.from({ length: 5001 }, (_, i) => ({
+      id: `id-${i}`,
+      type: 'work',
+      amount: 350,
+      date: '2026-11-20',
+      createdAt: '2026-11-20T10:00:00.000Z',
+    }));
+    expect(importJson(JSON.stringify(many)).ok).toBe(false);
+  });
+
   it('exports entries to formatted JSON string and imports back cleanly', () => {
     const entry1 = createEntry({ type: 'work', amount: 500, date: '2026-11-20', site: 'Metro' }).entry;
     const entry2 = createEntry({ type: 'payment', amount: 500, date: '2026-11-20', site: 'Metro' }).entry;

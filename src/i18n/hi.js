@@ -30,6 +30,8 @@ const hi = {
   mic_example_2: '"शर्मा जी ने 300 रुपये दिए"',
   mic_example_3: '"कितने पैसे बाकी हैं?"',
   mic_tap_to_stop: 'फिर से टैप करें — रोकने के लिए',
+  privacy_mic_notice: 'आवाज़ पहचानने के लिए आपका ब्राउज़र आपकी आवाज़ इंटरनेट पर भेज सकता है। आपका हिसाब सिर्फ़ इस फोन में रहता है।',
+  privacy_notice_dismiss: 'आगे बढ़ें',
 
   /* ── Typed fallback ──────────────────────────────────────────── */
   type_input_placeholder: 'यहाँ टाइप करें…',
@@ -137,6 +139,7 @@ const hi = {
   error_unknown: 'कुछ गड़बड़ हुई। फिर से कोशिश करें।',
   error_unsupported: 'यह ब्राउज़र आवाज़ नहीं समझता। क्रोम (एंड्रॉइड) पर खोलें। नीचे टाइप करके भी दर्ज कर सकते हैं।',
   error_save_failed: 'दर्ज नहीं हुआ: {reason}',
+  save_failed_persistence_warning: 'सेव नहीं हो पाया। कृपया बैकअप डाउनलोड करें।',
   notice_no_hindi_voice: 'आवाज़ वाला जवाब नहीं मिलेगा — हिंदी आवाज़ इस डिवाइस में नहीं है। लेकिन सब कुछ दिखेगा।',
   notice_not_persistent: 'ध्यान दें: रिकॉर्ड इस डिवाइस पर सेव नहीं हो सकते।',
 
@@ -212,6 +215,7 @@ const hi = {
   history_import_confirm_no: 'रद्द करें',
   history_import_success: '{count} प्रविष्टियाँ सफलतापूर्वक वापस आ गईं।',
   history_import_error: 'फ़ाइल सही नहीं है। दूसरी कॉपी चुनें।',
+  history_restore_backup_required: 'बदलने से पहले मौजूदा हिसाब का बैकअप डाउनलोड करना ज़रूरी है।',
   history_filter_title: 'इतिहास छाँटें',
   history_filter_type: 'प्रकार',
   history_filter_all_types: 'सभी प्रकार',
@@ -249,6 +253,10 @@ const hi = {
   statement_period_filter: 'अवधि',
   statement_speak_btn: 'सुनाएँ',
   statement_share_btn: 'व्हाट्सऐप / शेयर',
+  statement_share_preview_title: 'भेजने की जानकारी',
+  statement_share_confirm_question: 'यह जानकारी भेजें?',
+  statement_share_confirm_btn: 'भेजें',
+  statement_share_pdf_guidance: 'इस डिवाइस में शेयर उपलब्ध नहीं है। प्रिंट / PDF का इस्तेमाल करें।',
   statement_filter_applied: 'ठीक है, हिसाब पर्ची की अवधि बदल दी है।',
 
   /* ── Stage B: Picture-first tiles, confirmation, guide ───────── */

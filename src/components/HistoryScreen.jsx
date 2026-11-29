@@ -20,7 +20,7 @@ import {
   CrossIcon,
 } from './Icons';
 
-const DELETE_CONFIRM_TIMEOUT_MS = 15000;
+const DELETE_CONFIRM_TIMEOUT_MS = 30000;
 
 const formatRupee = (num) => {
   return new Intl.NumberFormat('en-IN', {
@@ -60,11 +60,13 @@ export const HistoryScreen = ({
   const [editingEntry, setEditingEntry] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [pendingImport, setPendingImport] = useState(null); // Array<entry> | null
+  const [restoreBackupReady, setRestoreBackupReady] = useState(false);
   const [importError, setImportError] = useState('');
   const [importSuccess, setImportSuccess] = useState('');
   const [backupSpeechFallback, setBackupSpeechFallback] = useState('');
   const [deleteVoiceMessage, setDeleteVoiceMessage] = useState('');
   const [isDeleteListening, setIsDeleteListening] = useState(false);
+  const [deleteSpeechPlaying, setDeleteSpeechPlaying] = useState(false);
   const [localType, setLocalType] = useState('all');
   const [localSite, setLocalSite] = useState('');
   const [localPeriod, setLocalPeriod] = useState('all');
@@ -120,6 +122,10 @@ export const HistoryScreen = ({
   const resetDeleteTimer = () => {
     if (deleteTimeoutRef.current !== null) {
       clearTimeout(deleteTimeoutRef.current);
+      deleteTimeoutRef.current = null;
+    }
+    if (isDeleteListening || deleteSpeechPlaying) {
+      return;
     }
     deleteTimeoutRef.current = setTimeout(
       () => setConfirmDeleteId(null),
@@ -133,7 +139,10 @@ export const HistoryScreen = ({
     setDeleteVoiceMessage('');
     setIsDeleteListening(false);
     keepDeleteButtonRef.current?.focus();
-    speechOutput.speak(t('history_delete_confirm_q'), { lang: 'hi-IN' });
+    setDeleteSpeechPlaying(true);
+    speechOutput.speak(t('history_delete_confirm_q'), { lang: 'hi-IN' }).finally(() => {
+      setDeleteSpeechPlaying(false);
+    });
     resetDeleteTimer();
 
     return () => {
@@ -150,6 +159,39 @@ export const HistoryScreen = ({
   }, [voiceDeleteId]);
 
   useEffect(() => {
+    if (!confirmDeleteId) return;
+    if (isDeleteListening || deleteSpeechPlaying) {
+      if (deleteTimeoutRef.current !== null) {
+        clearTimeout(deleteTimeoutRef.current);
+        deleteTimeoutRef.current = null;
+      }
+    } else {
+      resetDeleteTimer();
+    }
+  }, [confirmDeleteId, isDeleteListening, deleteSpeechPlaying]);
+
+  useEffect(() => {
+    if (!confirmDeleteId) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setConfirmDeleteId(null);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [confirmDeleteId]);
+
+  useEffect(() => {
+    if (!pendingImport) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setPendingImport(null);
+        setRestoreBackupReady(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [pendingImport]);
+
+  useEffect(() => {
     if (!voiceEditRequest) return;
     const entry = entries.find((item) => item.id === voiceEditRequest.id);
     if (entry) setEditingEntry({ ...entry, ...voiceEditRequest.changes });
@@ -158,7 +200,9 @@ export const HistoryScreen = ({
   const speakBackupExplanation = async (text) => {
     setBackupSpeechFallback('');
     const result = await speechOutput.speak(text, { lang: 'hi-IN' });
-    if (!result.spoken) setBackupSpeechFallback(text);
+    if (!result.spoken && result.reason !== 'cancelled') {
+      setBackupSpeechFallback(text);
+    }
   };
 
   const speakVisibleSummary = async () => {
@@ -211,12 +255,14 @@ export const HistoryScreen = ({
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    setRestoreBackupReady(true);
   };
 
   const handleFileChange = async (e) => {
     setImportError('');
     setImportSuccess('');
     setPendingImport(null);
+    setRestoreBackupReady(false);
 
     const file = e.target.files?.[0];
     if (!file) return;
@@ -310,6 +356,7 @@ export const HistoryScreen = ({
         <button
           type="button"
           className="action-btn btn-secondary history-summary-btn"
+          data-speech-action="true"
           onClick={speakVisibleSummary}
         >
           <SpeakerIcon size={22} />
@@ -396,25 +443,44 @@ export const HistoryScreen = ({
       {pendingImport && (
         <div
           className="clarification-card"
-          role="dialog"
-          aria-label={t('history_backup_restore')}
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="restore-title"
+          aria-describedby="restore-description"
           data-testid="import-confirm-dialog"
         >
-          <p className="clarification-question">
+          <p id="restore-title" className="clarification-question">
             {t('history_import_confirm_q', { count: pendingImport.length })}
           </p>
-          <div className="confirmation-actions">
+          <p id="restore-description">
+            {t('history_restore_backup_required')}
+          </p>
+          {!restoreBackupReady && (
             <button
               type="button"
-              className="action-btn btn-primary"
-              onClick={handleConfirmImport}
+              className="action-btn btn-secondary"
+              onClick={handleDownloadBackup}
             >
-              {t('history_import_confirm_yes')}
+              {t('history_backup_download')}
             </button>
+          )}
+          <div className="confirmation-actions">
+            {restoreBackupReady && (
+              <button
+                type="button"
+                className="action-btn btn-primary"
+                onClick={handleConfirmImport}
+              >
+                {t('history_import_confirm_yes')}
+              </button>
+            )}
             <button
               type="button"
               className="action-btn btn-ghost"
-              onClick={() => setPendingImport(null)}
+              onClick={() => {
+                setPendingImport(null);
+                setRestoreBackupReady(false);
+              }}
             >
               {t('history_import_confirm_no')}
             </button>
@@ -505,17 +571,19 @@ export const HistoryScreen = ({
                       {isConfirmingDelete ? (
                         <div
                           className="history-delete-confirm"
-                          role="region"
-                          aria-label={t('history_delete_confirm_q')}
+                          role="alertdialog"
+                          aria-modal="true"
+                          aria-labelledby={`history-delete-title-${item.id}`}
+                          aria-describedby={`history-delete-details-${item.id}`}
                           data-testid={`history-delete-confirm-${item.id}`}
                         >
-                          <dl className="history-delete-details">
+                          <dl className="history-delete-details" id={`history-delete-details-${item.id}`}>
                             <div><dt>{t('confirm_field_type')}</dt><dd>{typeLabel}</dd></div>
                             <div><dt>{t('confirm_field_amount')}</dt><dd>₹{formatRupee(item.amount)}</dd></div>
                             <div><dt>{t('confirm_field_date')}</dt><dd>{item.date}</dd></div>
                             <div><dt>{t('confirm_field_site')}</dt><dd>{item.site || t('confirm_site_missing')}</dd></div>
                           </dl>
-                          <p className="history-delete-question">
+                          <p className="history-delete-question" id={`history-delete-title-${item.id}`}>
                             {t('history_delete_confirm_q')}
                           </p>
                           <div className="history-delete-actions">

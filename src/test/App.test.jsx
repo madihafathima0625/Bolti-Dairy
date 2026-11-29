@@ -1,10 +1,13 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import App from '../App';
 import { ConfirmationCard } from '../components/ConfirmationCard';
+import * as speechOutput from '../lib/speechOutput';
+import * as speechInput from '../lib/speechInput';
 
 describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     window.localStorage.clear();
   });
 
@@ -32,6 +35,15 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     expect(screen.getByText(/अभी कोई प्रविष्टि नहीं है/i)).toBeInTheDocument();
   });
 
+  it('shows and remembers the first-mic privacy notice', () => {
+    render(<App />);
+    expect(screen.getByTestId('privacy-notice')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
+    expect(screen.queryByTestId('privacy-notice')).not.toBeInTheDocument();
+    expect(screen.getByTestId('privacy-footer')).toBeInTheDocument();
+    expect(window.localStorage.getItem('bolti-diary:privacyNoticeSeen')).toBe('1');
+  });
+
   it('renders bottom navigation and switches tabs cleanly', () => {
     render(<App />);
     const historyTab = screen.getByLabelText('काम का इतिहास');
@@ -45,6 +57,75 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     const homeTab = screen.getByLabelText('होम स्क्रीन');
     fireEvent.click(homeTab);
     expect(screen.getByText('साथी से बोलें')).toBeInTheDocument();
+  });
+
+  it('a second tap on the same speaker within 300 ms does not repeat speech', () => {
+    const speak = vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
+    render(<App />);
+    const speaker = screen.getByRole('button', { name: 'कमाई सुनें' });
+
+    fireEvent.click(speaker);
+    fireEvent.click(speaker);
+
+    expect(speak).toHaveBeenCalledTimes(1);
+  });
+
+  it('a newer speaker tap replaces an earlier utterance instead of overlapping it', async () => {
+    const originalUtterance = window.SpeechSynthesisUtterance;
+    const originalSynth = window.speechSynthesis;
+    const utterances = [];
+    window.SpeechSynthesisUtterance = vi.fn().mockImplementation(function (text) {
+      this.text = text;
+      this.onend = null;
+      this.onerror = null;
+    });
+    const synth = {
+      getVoices: () => [{ lang: 'hi-IN', name: 'Hindi' }],
+      speak: vi.fn((utterance) => utterances.push(utterance)),
+      cancel: vi.fn(),
+    };
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: synth,
+      configurable: true,
+    });
+
+    const { unmount } = render(<App />);
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'कमाई सुनें' }));
+      fireEvent.click(screen.getByRole('button', { name: 'मिले सुनें' }));
+      await waitFor(() => expect(synth.speak).toHaveBeenCalledTimes(1));
+      expect(utterances[0].text).toBe('आपको अब तक 0 रुपये मिले हैं।');
+    } finally {
+      unmount();
+      window.SpeechSynthesisUtterance = originalUtterance;
+      Object.defineProperty(window, 'speechSynthesis', {
+        value: originalSynth,
+        configurable: true,
+      });
+    }
+  });
+
+  it('switching tabs while recognition is active aborts recognition first', async () => {
+    let recognition;
+    window.SpeechRecognition = vi.fn().mockImplementation(function () {
+      recognition = this;
+      this.start = vi.fn();
+      this.abort = vi.fn();
+      this.stop = vi.fn();
+    });
+    vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
+    fireEvent.click(screen.getByRole('button', { name: 'साथी से बोलें' }));
+    await waitFor(() => expect(recognition?.start).toHaveBeenCalledTimes(1));
+
+    const abort = vi.spyOn(speechInput, 'abort');
+    fireEvent.click(screen.getByRole('button', { name: 'काम का इतिहास' }));
+
+    expect(abort).toHaveBeenCalled();
+    expect(recognition.abort).toHaveBeenCalled();
+    delete window.SpeechRecognition;
   });
 
   it('renders voice diagnostics only with the explicit debug query', () => {
