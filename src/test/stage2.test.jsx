@@ -1,9 +1,16 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { HistoryScreen } from '../components/HistoryScreen';
 import { StatementScreen } from '../components/StatementScreen';
 import { importJson, exportJson } from '../lib/storage';
+import * as speechInput from '../lib/speechInput';
+import * as speechOutput from '../lib/speechOutput';
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 /** Minimal valid entries for tests */
 const makeEntries = () => [
@@ -68,7 +75,7 @@ describe('HistoryScreen', () => {
     expect(screen.getByText(/अभी कोई इतिहास नहीं है/i)).toBeInTheDocument();
   });
 
-  it('delete asks for confirmation and only removes on "हाँ, हटाएँ"', async () => {
+  it('delete shows the full entry and keeps it until the second-step confirmation', () => {
     const onDelete = vi.fn();
     render(
       <HistoryScreen
@@ -79,24 +86,111 @@ describe('HistoryScreen', () => {
       />
     );
 
-    // Find first हटाएँ button (for entry e1)
-    const deleteButtons = screen.getAllByText('हटाएँ');
-    fireEvent.click(deleteButtons[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'हटाएँ' })[0]);
 
-    // Confirmation dialog must appear; delete not yet called
-    expect(screen.getByText('क्या आप सच में हटाना चाहते हैं?')).toBeInTheDocument();
+    expect(screen.getByText('क्या यह एंट्री मिटानी है?')).toBeInTheDocument();
+    expect(screen.getByTestId('history-delete-confirm-e1')).toHaveTextContent('काम');
+    expect(screen.getByTestId('history-delete-confirm-e1')).toHaveTextContent('₹500');
+    expect(screen.getByTestId('history-delete-confirm-e1')).toHaveTextContent('2026-11-28');
+    expect(screen.getByTestId('history-delete-confirm-e1')).toHaveTextContent('शर्मा जी');
     expect(onDelete).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'नहीं, रखो' })
+    );
 
-    // Click "नहीं, रहने दें" — nothing deleted
-    fireEvent.click(screen.getByText('नहीं, रहने दें'));
+    fireEvent.click(screen.getByRole('button', { name: 'नहीं, रखो' }));
     expect(onDelete).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('history-delete-confirm-e1')).not.toBeInTheDocument();
 
-    // Click delete again, then confirm
-    const deleteButtons2 = screen.getAllByText('हटाएँ');
-    fireEvent.click(deleteButtons2[0]);
-    fireEvent.click(screen.getByText('हाँ, हटाएँ'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'हटाएँ' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'हाँ, मिटाओ' }));
     expect(onDelete).toHaveBeenCalledWith('e1');
     expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['हाँ', true],
+    ['नहीं', false],
+    ['शायद', false],
+  ])('handles the spoken delete reply "%s" only inside the open panel', (reply, shouldDelete) => {
+    let recognitionOptions;
+    vi.spyOn(speechInput, 'start').mockImplementation((options) => {
+      recognitionOptions = options;
+      return true;
+    });
+    const speakSpy = vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
+    const onDelete = vi.fn();
+
+    render(
+      <HistoryScreen
+        entries={makeEntries()}
+        onUpdateEntry={vi.fn()}
+        onDeleteEntry={onDelete}
+        onImportEntries={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'हटाएँ' })[0]);
+    expect(speakSpy).toHaveBeenCalledWith('क्या यह एंट्री मिटानी है?', {
+      lang: 'hi-IN',
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'बोलकर जवाब दें' }));
+    expect(speechInput.start).toHaveBeenCalledWith(
+      expect.objectContaining({ lang: 'hi-IN' })
+    );
+
+    act(() => recognitionOptions.onFinal(reply));
+    if (shouldDelete) {
+      expect(onDelete).toHaveBeenCalledWith('e1');
+    } else {
+      expect(onDelete).not.toHaveBeenCalled();
+    }
+    expect(screen.queryByTestId('history-delete-confirm-e1')).not.toBeInTheDocument();
+  });
+
+  it('automatically keeps the entry when the delete panel is idle for 15 seconds', () => {
+    vi.useFakeTimers();
+    const onDelete = vi.fn();
+
+    render(
+      <HistoryScreen
+        entries={makeEntries()}
+        onUpdateEntry={vi.fn()}
+        onDeleteEntry={onDelete}
+        onImportEntries={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'हटाएँ' })[0]);
+    expect(screen.getByTestId('history-delete-confirm-e1')).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(15000));
+
+    expect(screen.queryByTestId('history-delete-confirm-e1')).not.toBeInTheDocument();
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it('shows backup explanations and reads them aloud from the speaker buttons', () => {
+    const speakSpy = vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
+    render(
+      <HistoryScreen
+        entries={[]}
+        onUpdateEntry={vi.fn()}
+        onDeleteEntry={vi.fn()}
+        onImportEntries={vi.fn()}
+      />
+    );
+
+    const downloadHelp =
+      'अपनी डायरी की एक कॉपी फोन में सेव करें। फोन बदलने या रीसेट करने से पहले ये करें।';
+    const restoreHelp =
+      'पुरानी कॉपी से अपनी डायरी वापस लाएँ। इससे अभी की डायरी बदल जाएगी।';
+    expect(screen.getByText(downloadHelp)).toBeInTheDocument();
+    expect(screen.getByText(restoreHelp)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'बैकअप डाउनलोड करने की जानकारी सुनें' }));
+    expect(speakSpy).toHaveBeenCalledWith(downloadHelp, { lang: 'hi-IN' });
+    fireEvent.click(screen.getByRole('button', { name: 'बैकअप वापस लाने की जानकारी सुनें' }));
+    expect(speakSpy).toHaveBeenCalledWith(restoreHelp, { lang: 'hi-IN' });
   });
 
   it('editing an entry calls onUpdateEntry with the new values', async () => {
@@ -191,7 +285,9 @@ describe('StatementScreen', () => {
     expect(screen.getByTestId('stmt-payments').textContent).toContain('200');
     expect(screen.getByTestId('stmt-advances').textContent).toContain('100');
     expect(screen.getByTestId('stmt-pending').textContent).toContain('200');
-    expect(screen.getByTestId('stmt-pending-status').textContent).toContain('लेना शेष');
+    expect(screen.getByTestId('stmt-pending-status').textContent).toContain(
+      'ठेकेदार को आपको ये पैसे देने हैं'
+    );
   });
 
   it('shows the disclaimer text', () => {

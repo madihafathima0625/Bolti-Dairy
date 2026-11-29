@@ -10,7 +10,12 @@ import { ConfirmationCard } from './components/ConfirmationCard';
 import { EditEntryForm } from './components/EditEntryForm';
 import { TypedUtteranceBar } from './components/TypedUtteranceBar';
 import { PictureGuide } from './components/PictureGuide';
-import { WorkIcon, PaymentIcon, AdvanceIcon } from './components/Icons';
+import {
+  WorkIcon,
+  PaymentIcon,
+  AdvanceIcon,
+  PendingIcon,
+} from './components/Icons';
 import { useVoiceFlow } from './hooks/useVoiceFlow';
 import {
   totalEarned,
@@ -164,6 +169,36 @@ export const App = () => {
               onMicClick={handleMicTap}
             />
 
+            <section className="quick-ask-section" aria-label={t('quick_ask_title')}>
+              <h2 className="section-title">{t('quick_ask_title')}</h2>
+              <button
+                type="button"
+                className="quick-ask-button quick-ask-primary"
+                onClick={() => submitTypedText(t('quick_ask_pending'))}
+              >
+                <PendingIcon size={24} />
+                <span>{t('quick_ask_pending')}</span>
+              </button>
+              <div className="quick-ask-secondary">
+                <button
+                  type="button"
+                  className="quick-ask-button"
+                  onClick={() => submitTypedText(t('quick_ask_earned'))}
+                >
+                  <WorkIcon size={22} />
+                  <span>{t('quick_ask_earned')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="quick-ask-button"
+                  onClick={() => submitTypedText(t('quick_ask_received'))}
+                >
+                  <PaymentIcon size={22} />
+                  <span>{t('quick_ask_received')}</span>
+                </button>
+              </div>
+            </section>
+
             {errorText && (
               <div className="error-banner" role="alert" data-testid="error-banner">
                 <p>{errorText}</p>
@@ -253,6 +288,7 @@ export const App = () => {
               <ConfirmationCard
                 draft={draft}
                 warnings={warnings}
+                readbackText={speakingText}
                 onConfirm={confirmDraft}
                 onEdit={openEdit}
                 onCancel={cancelDraft}

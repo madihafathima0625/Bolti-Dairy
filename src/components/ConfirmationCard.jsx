@@ -19,6 +19,7 @@ const formatRupee = (num) => {
 export const ConfirmationCard = ({
   draft,
   warnings = [],
+  readbackText = '',
   onConfirm,
   onEdit,
   onCancel,
@@ -34,12 +35,12 @@ export const ConfirmationCard = ({
         ? 'confirm_title_advance'
         : 'confirm_title_work';
 
-  const typeKey =
+  const confirmationTypeKey =
     draft.type === 'payment'
-      ? 'type_payment'
+      ? 'confirm_type_payment'
       : draft.type === 'advance'
-        ? 'type_advance'
-        : 'type_work';
+        ? 'confirm_type_advance'
+        : 'confirm_type_work';
 
   const TypeIcon =
     draft.type === 'payment'
@@ -55,8 +56,10 @@ export const ConfirmationCard = ({
     return t(`warning_${code}`);
   };
 
-  const handleRepeatAmount = async () => {
-    const text = `${t(typeKey)} ₹${draft.amount}`;
+  const handleRepeatSummary = async () => {
+    const text =
+      readbackText ||
+      `${t('confirm_field_type')}: ${t(confirmationTypeKey)}, ${t('confirm_field_amount')} ₹${formatRupee(draft.amount)}, ${t('confirm_field_date')} ${draft.date}, ${t('confirm_field_site')} ${draft.site || t('confirm_site_missing')}. ${t('confirm_readback_question')}`;
     const res = await speechOutput.speak(text, { lang: 'hi-IN' });
     if (res && !res.spoken) {
       setSpokenFallback(text);
@@ -71,26 +74,29 @@ export const ConfirmationCard = ({
       data-testid="confirmation-card"
     >
       <div className="confirmation-header">
+        <span className="confirmation-field-label">{t('confirm_field_type')}</span>
         <span className={`confirmation-type-badge type-${draft.type}`}>
           <TypeIcon size={18} />
-          <span>{t(typeKey)}</span>
+          <span>{t(confirmationTypeKey)}</span>
         </span>
-        <h2 className="confirmation-title">{t(titleKey)}</h2>
       </div>
 
       <div className="confirmation-amount-row">
-        <div className="confirmation-amount" data-testid="confirmation-amount">
-          ₹{formatRupee(draft.amount)}
+        <span className="confirmation-field-label">{t('confirm_field_amount')}</span>
+        <div className="confirmation-amount-group">
+          <div className="confirmation-amount" data-testid="confirmation-amount">
+            ₹{formatRupee(draft.amount)}
+          </div>
+          <button
+            type="button"
+            className="speaker-icon-btn"
+            onClick={handleRepeatSummary}
+            aria-label={t('confirm_speak_repeat')}
+            title={t('confirm_speak_repeat')}
+          >
+            <SpeakerIcon size={22} />
+          </button>
         </div>
-        <button
-          type="button"
-          className="speaker-icon-btn"
-          onClick={handleRepeatAmount}
-          aria-label={t('confirm_speak_repeat')}
-          title={t('confirm_speak_repeat')}
-        >
-          <SpeakerIcon size={22} />
-        </button>
       </div>
 
       {spokenFallback && (
@@ -104,12 +110,10 @@ export const ConfirmationCard = ({
           <dt>{t('confirm_field_date')}</dt>
           <dd>{draft.date}</dd>
         </div>
-        {draft.site && (
-          <div className="confirmation-row">
-            <dt>{t('confirm_field_site')}</dt>
-            <dd>{draft.site}</dd>
-          </div>
-        )}
+        <div className="confirmation-row">
+          <dt>{t('confirm_field_site')}</dt>
+          <dd>{draft.site || t('confirm_site_missing')}</dd>
+        </div>
         {draft.hours !== undefined && draft.hours !== null && (
           <div className="confirmation-row">
             <dt>{t('confirm_field_hours')}</dt>
@@ -132,6 +136,8 @@ export const ConfirmationCard = ({
           )}
         </ul>
       )}
+
+      <p className="confirmation-question">{t('confirm_readback_question')}</p>
 
       <div className="confirmation-big-actions">
         <button

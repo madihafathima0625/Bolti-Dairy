@@ -57,9 +57,49 @@ describe('Stage B — Picture-First UI', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'बाकी सुनें' }));
-    expect(speakSpy).toHaveBeenCalledWith('आपके 350 रुपये बाकी हैं।', {
-      lang: 'hi-IN',
-    });
+    expect(speakSpy).toHaveBeenCalledWith(
+      'आपके ₹350 बाकी हैं। ठेकेदार को आपको ये पैसे देने हैं।',
+      {
+        lang: 'hi-IN',
+      }
+    );
+  });
+
+  it.each([
+    [
+      'owed_to_worker',
+      300,
+      'आपके ₹300 बाकी हैं। ठेकेदार को आपको ये पैसे देने हैं।',
+    ],
+    ['settled', 0, 'हिसाब पूरा है। कोई पैसा बाकी नहीं।'],
+    [
+      'advance_outstanding',
+      100,
+      'आपने ₹100 एडवांस ज़्यादा लिया है। ये आपकी आगे की कमाई से कटेगा।',
+    ],
+  ])('renders and speaks the %s balance wording', (state, amount, sentence) => {
+    const speakSpy = vi
+      .spyOn(speechOutput, 'speak')
+      .mockResolvedValue({ spoken: true });
+
+    render(
+      <FinancialSummary
+        summary={{
+          totalEarned: 500,
+          amountReceived: 200,
+          pendingAmount: state === 'advance_outstanding' ? -amount : amount,
+        }}
+        pendingInfo={{
+          amount,
+          state,
+          rawAmount: state === 'advance_outstanding' ? -amount : amount,
+        }}
+      />
+    );
+
+    expect(screen.getByTestId('tile-pending-status')).toHaveTextContent(sentence);
+    fireEvent.click(screen.getByRole('button', { name: 'बाकी सुनें' }));
+    expect(speakSpy).toHaveBeenCalledWith(sentence, { lang: 'hi-IN' });
   });
 
   it('summary tile speaker shows text on screen when no Hindi voice', async () => {
@@ -77,7 +117,39 @@ describe('Stage B — Picture-First UI', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'बाकी सुनें' }));
     const fallback = await screen.findByTestId('tile-spoken-fallback');
-    expect(fallback).toHaveTextContent('हिसाब बराबर है। कुछ बाकी नहीं।');
+    expect(fallback).toHaveTextContent('हिसाब पूरा है। कोई पैसा बाकी नहीं।');
+  });
+
+  it('ConfirmationCard repeats the supplied readback and shows the labelled entry summary', () => {
+    const speakSpy = vi
+      .spyOn(speechOutput, 'speak')
+      .mockResolvedValue({ spoken: true });
+    const readbackText = 'आज ₹600 का काम दर्ज कर दूँ?';
+
+    render(
+      <ConfirmationCard
+        draft={{ type: 'work', amount: 600, date: '2026-11-28', site: '' }}
+        readbackText={readbackText}
+        onConfirm={vi.fn()}
+        onEdit={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('प्रकार')).toBeInTheDocument();
+    expect(screen.getByText('काम')).toBeInTheDocument();
+    expect(screen.getByText('रकम')).toBeInTheDocument();
+    expect(screen.getByTestId('confirmation-amount')).toHaveTextContent('₹600');
+    expect(screen.getByText('तारीख़')).toBeInTheDocument();
+    expect(screen.getByText('2026-11-28')).toBeInTheDocument();
+    expect(screen.getByText('साइट / ठेकेदार')).toBeInTheDocument();
+    expect(screen.getByText('साइट नहीं बताई')).toBeInTheDocument();
+    expect(screen.getByText('दर्ज कर दूँ?')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'दर्ज करें' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'रद्द करें' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'दोबारा सुनें' }));
+    expect(speakSpy).toHaveBeenCalledWith(readbackText, { lang: 'hi-IN' });
   });
 
   it('ConfirmationCard has ✓ and ✗ buttons with accessible names and speaker repeat button', () => {
@@ -91,6 +163,7 @@ describe('Stage B — Picture-First UI', () => {
     render(
       <ConfirmationCard
         draft={{ type: 'work', amount: 60000, date: '2026-11-28', site: 'शर्मा जी' }}
+        readbackText="मजदूरी का पूरा सारांश"
         warnings={['large_amount']}
         onConfirm={onConfirm}
         onEdit={onEdit}
@@ -107,7 +180,7 @@ describe('Stage B — Picture-First UI', () => {
     expect(screen.getByText(/बोलकर पुष्टि/i)).toBeInTheDocument();
 
     fireEvent.click(repeatBtn);
-    expect(speakSpy).toHaveBeenCalledWith('मजदूरी ₹60000', { lang: 'hi-IN' });
+    expect(speakSpy).toHaveBeenCalledWith('मजदूरी का पूरा सारांश', { lang: 'hi-IN' });
 
     fireEvent.click(saveBtn);
     expect(onConfirm).toHaveBeenCalledTimes(1);

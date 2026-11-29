@@ -8,6 +8,7 @@ import {
   sortedByDateDesc,
 } from '../lib/ledger';
 import { t } from '../i18n';
+import { FinancialSummary } from './FinancialSummary';
 
 const formatRupee = (num) => {
   return new Intl.NumberFormat('en-IN', {
@@ -56,13 +57,6 @@ export const StatementScreen = ({ entries = [] }) => {
     );
   }, [entries, selectedSite]);
 
-  const pendingWordKey =
-    status.state === 'settled'
-      ? 'statement_pending_settled'
-      : status.state === 'advance_outstanding'
-        ? 'statement_pending_advance'
-        : 'statement_pending_owed';
-
   const typeLabel = (type) => {
     if (type === 'payment') return t('history_type_payment');
     if (type === 'advance') return t('history_type_advance');
@@ -109,30 +103,29 @@ export const StatementScreen = ({ entries = [] }) => {
 
       {/* Totals Summary */}
       <section className="statement-totals-card" aria-label={t('statement_title')}>
-        <div className="statement-total-row">
-          <span>{t('statement_total_earned')}</span>
-          <strong data-testid="stmt-earned">₹{formatRupee(earned)}</strong>
-        </div>
-        <div className="statement-total-row">
-          <span>{t('statement_total_received')}</span>
-          <strong data-testid="stmt-received">₹{formatRupee(received)}</strong>
-        </div>
-        <div className="statement-total-subrow">
-          <span>{t('statement_payments_line')}</span>
-          <span data-testid="stmt-payments">₹{formatRupee(payments)}</span>
-        </div>
-        <div className="statement-total-subrow">
-          <span>{t('statement_advances_line')}</span>
-          <span data-testid="stmt-advances">₹{formatRupee(advances)}</span>
-        </div>
-        <div className="statement-total-row statement-pending-row">
-          <div>
-            <span>{t('statement_pending_label')}</span>
-            <small className="statement-pending-status" data-testid="stmt-pending-status">
-              {t(pendingWordKey)}
-            </small>
+        <FinancialSummary
+          summary={{
+            totalEarned: earned,
+            amountReceived: received,
+            pendingAmount: status.rawAmount,
+          }}
+          pendingInfo={status}
+          testIdPrefix="stmt"
+          labels={{
+            earned: 'statement_total_earned',
+            received: 'statement_total_received',
+            pending: 'statement_pending_label',
+          }}
+        />
+        <div className="statement-breakdown">
+          <div className="statement-total-subrow">
+            <span>{t('statement_payments_line')}</span>
+            <span data-testid="stmt-payments">₹{formatRupee(payments)}</span>
           </div>
-          <strong data-testid="stmt-pending">₹{formatRupee(status.amount)}</strong>
+          <div className="statement-total-subrow">
+            <span>{t('statement_advances_line')}</span>
+            <span data-testid="stmt-advances">₹{formatRupee(advances)}</span>
+          </div>
         </div>
       </section>
 
