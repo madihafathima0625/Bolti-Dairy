@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { sortedByDateDesc } from '../lib/ledger';
 import { exportJson, importJson } from '../lib/storage';
 import { parseConfirmation } from '../lib/parser';
@@ -48,6 +48,14 @@ export const HistoryScreen = ({
   onUpdateEntry,
   onDeleteEntry,
   onImportEntries,
+  selectedType = 'all',
+  onSelectedTypeChange,
+  selectedSite = '',
+  onSelectedSiteChange,
+  selectedPeriod = 'all',
+  onSelectedPeriodChange,
+  voiceDeleteId = null,
+  voiceEditRequest = null,
 }) => {
   const [editingEntry, setEditingEntry] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
@@ -57,11 +65,57 @@ export const HistoryScreen = ({
   const [backupSpeechFallback, setBackupSpeechFallback] = useState('');
   const [deleteVoiceMessage, setDeleteVoiceMessage] = useState('');
   const [isDeleteListening, setIsDeleteListening] = useState(false);
+  const [localType, setLocalType] = useState('all');
+  const [localSite, setLocalSite] = useState('');
+  const [localPeriod, setLocalPeriod] = useState('all');
+  const effectiveType = onSelectedTypeChange ? selectedType : localType;
+  const effectiveSite = onSelectedSiteChange ? selectedSite : localSite;
+  const effectivePeriod = onSelectedPeriodChange ? selectedPeriod : localPeriod;
   const fileInputRef = useRef(null);
   const keepDeleteButtonRef = useRef(null);
   const deleteTimeoutRef = useRef(null);
 
-  const groups = groupEntriesByDate(entries);
+  const sites = useMemo(() => {
+    const map = new Map();
+    entries.forEach((entry) => {
+      const site = (entry.site || '').trim();
+      if (site) map.set(site.toLowerCase(), site);
+    });
+    return Array.from(map.values());
+  }, [entries]);
+
+  const filteredEntries = useMemo(() => {
+    const today = new Date();
+    const todayStr = [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, '0'),
+      String(today.getDate()).padStart(2, '0'),
+    ].join('-');
+
+    return sortedByDateDesc(entries).filter((entry) => {
+      if (effectiveType !== 'all' && entry.type !== effectiveType) return false;
+      if (
+        effectiveSite &&
+        (entry.site || '').trim().toLowerCase() !== effectiveSite.trim().toLowerCase()
+      ) return false;
+      if (effectivePeriod === 'today') return entry.date === todayStr;
+      if (effectivePeriod === 'week') {
+        const diff = (new Date(`${todayStr}T00:00:00Z`) - new Date(`${entry.date}T00:00:00Z`)) / 86400000;
+        return diff >= 0 && diff < 7;
+      }
+      if (effectivePeriod === 'month') {
+        return entry.date.slice(0, 7) === todayStr.slice(0, 7);
+      }
+      if (effectivePeriod === 'last-month') {
+        const current = new Date(`${todayStr}T00:00:00Z`);
+        current.setUTCMonth(current.getUTCMonth() - 1);
+        return entry.date.slice(0, 7) === current.toISOString().slice(0, 7);
+      }
+      return true;
+    });
+  }, [entries, effectiveType, effectiveSite, effectivePeriod]);
+
+  const groups = groupEntriesByDate(filteredEntries);
 
   const resetDeleteTimer = () => {
     if (deleteTimeoutRef.current !== null) {
@@ -91,10 +145,36 @@ export const HistoryScreen = ({
     };
   }, [confirmDeleteId]);
 
+  useEffect(() => {
+    if (voiceDeleteId?.id) setConfirmDeleteId(voiceDeleteId.id);
+  }, [voiceDeleteId]);
+
+  useEffect(() => {
+    if (!voiceEditRequest) return;
+    const entry = entries.find((item) => item.id === voiceEditRequest.id);
+    if (entry) setEditingEntry({ ...entry, ...voiceEditRequest.changes });
+  }, [voiceEditRequest, entries]);
+
   const speakBackupExplanation = async (text) => {
     setBackupSpeechFallback('');
     const result = await speechOutput.speak(text, { lang: 'hi-IN' });
     if (!result.spoken) setBackupSpeechFallback(text);
+  };
+
+  const speakVisibleSummary = async () => {
+    if (!filteredEntries.length) {
+      await speechOutput.speak(t('history_voice_empty'), { lang: 'hi-IN' });
+      return;
+    }
+    const summary = filteredEntries.slice(0, 5).map((entry) => {
+      const type = entry.type === 'work'
+        ? t('history_type_work')
+        : entry.type === 'payment'
+          ? t('history_type_payment')
+          : t('history_type_advance');
+      return `${entry.date}, ${entry.site || t('history_voice_no_site')}, ${type}, ${entry.amount} रुपये`;
+    }).join('। ');
+    await speechOutput.speak(summary, { lang: 'hi-IN' });
   };
 
   const startDeleteVoiceConfirmation = () => {
@@ -177,6 +257,65 @@ export const HistoryScreen = ({
       <div className="section-heading-row">
         <h2 className="section-title">{t('history_title')}</h2>
       </div>
+
+      <section className="history-filter-card" aria-label={t('history_filter_title')}>
+        <div className="history-filter-grid">
+          <div className="form-field">
+            <label htmlFor="history-type-filter">{t('history_filter_type')}</label>
+            <select
+              id="history-type-filter"
+              value={effectiveType}
+              onChange={(event) => onSelectedTypeChange
+                ? onSelectedTypeChange(event.target.value)
+                : setLocalType(event.target.value)}
+            >
+              <option value="all">{t('history_filter_all_types')}</option>
+              <option value="work">{t('history_type_work')}</option>
+              <option value="payment">{t('history_type_payment')}</option>
+              <option value="advance">{t('history_type_advance')}</option>
+            </select>
+          </div>
+          <div className="form-field">
+            <label htmlFor="history-site-filter">{t('history_filter_site')}</label>
+            <select
+              id="history-site-filter"
+              value={effectiveSite}
+              onChange={(event) => onSelectedSiteChange
+                ? onSelectedSiteChange(event.target.value)
+                : setLocalSite(event.target.value)}
+            >
+              <option value="">{t('history_filter_all_sites')}</option>
+              {sites.map((site) => (
+                <option key={site} value={site}>{site}</option>
+              ))}
+            </select>
+          </div>
+          <div className="form-field">
+            <label htmlFor="history-period-filter">{t('history_filter_period')}</label>
+            <select
+              id="history-period-filter"
+              value={effectivePeriod}
+              onChange={(event) => onSelectedPeriodChange
+                ? onSelectedPeriodChange(event.target.value)
+                : setLocalPeriod(event.target.value)}
+            >
+              <option value="all">{t('history_period_all')}</option>
+              <option value="today">{t('history_period_today')}</option>
+              <option value="week">{t('history_period_week')}</option>
+              <option value="month">{t('history_period_month')}</option>
+              <option value="last-month">{t('history_period_last_month')}</option>
+            </select>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="action-btn btn-secondary history-summary-btn"
+          onClick={speakVisibleSummary}
+        >
+          <SpeakerIcon size={22} />
+          <span>{t('history_listen_summary')}</span>
+        </button>
+      </section>
 
       <section className="backup-cards" aria-label={t('history_backup_download')}>
         <article className="backup-card">

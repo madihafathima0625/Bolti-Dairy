@@ -1103,6 +1103,47 @@ html, body {
   gap: 16px;
 }
 
+.history-filter-card,
+.statement-action-row,
+.statement-filter-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.history-filter-card,
+.statement-filter-grid {
+  background: var(--card-bg);
+  border: 2px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 12px;
+}
+
+.history-filter-grid,
+.statement-filter-grid,
+.statement-action-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.history-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.history-filter-grid .form-field:last-child {
+  grid-column: 1 / -1;
+}
+
+.history-summary-btn,
+.statement-action-row .action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
 .backup-cards {
   display: flex;
   flex-direction: column;

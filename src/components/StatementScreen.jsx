@@ -9,6 +9,8 @@ import {
 } from '../lib/ledger';
 import { t } from '../i18n';
 import { FinancialSummary } from './FinancialSummary';
+import * as speechOutput from '../lib/speechOutput';
+import { SpeakerIcon, ShareIcon } from './Icons';
 
 const formatRupee = (num) => {
   return new Intl.NumberFormat('en-IN', {
@@ -24,8 +26,19 @@ function getTodayDisplay() {
   return `${y}-${m}-${d}`;
 }
 
-export const StatementScreen = ({ entries = [] }) => {
-  const [selectedSite, setSelectedSite] = useState('');
+export const StatementScreen = ({
+  entries = [],
+  selectedSite: controlledSite,
+  onSelectedSiteChange,
+  selectedPeriod: controlledPeriod,
+  onSelectedPeriodChange,
+}) => {
+  const [localSite, setLocalSite] = useState('');
+  const [localPeriod, setLocalPeriod] = useState('all');
+  const selectedSite = controlledSite ?? localSite;
+  const selectedPeriod = controlledPeriod ?? localPeriod;
+  const setSelectedSite = onSelectedSiteChange || setLocalSite;
+  const setSelectedPeriod = onSelectedPeriodChange || setLocalPeriod;
 
   const sites = useMemo(() => {
     const map = new Map();
@@ -40,27 +53,84 @@ export const StatementScreen = ({ entries = [] }) => {
     return Array.from(map.values());
   }, [entries]);
 
+  const periodFilteredRows = useMemo(() => {
+    if (selectedPeriod === 'all') return entries;
+    const todayStr = getTodayDisplay();
+    if (selectedPeriod === 'today') return entries.filter((item) => item.date === todayStr);
+    if (selectedPeriod === 'month') return entries.filter((item) => item.date.slice(0, 7) === todayStr.slice(0, 7));
+    if (selectedPeriod === 'week') {
+      return entries.filter((item) => {
+        const diff = (new Date(`${todayStr}T00:00:00Z`) - new Date(`${item.date}T00:00:00Z`)) / 86400000;
+        return diff >= 0 && diff < 7;
+      });
+    }
+    if (selectedPeriod === 'last-month') {
+      const current = new Date(`${todayStr}T00:00:00Z`);
+      current.setUTCMonth(current.getUTCMonth() - 1);
+      const month = current.toISOString().slice(0, 7);
+      return entries.filter((item) => item.date.slice(0, 7) === month);
+    }
+    return entries;
+  }, [entries, selectedPeriod]);
+
   const filter = selectedSite ? { site: selectedSite } : undefined;
 
-  const earned = totalEarned(entries, filter);
-  const payments = totalPayments(entries, filter);
-  const advances = totalAdvances(entries, filter);
-  const received = totalReceived(entries, filter);
-  const status = pendingStatus(entries, filter);
+  const periodAndSiteFilter = (item) =>
+    (!selectedSite || (item.site || '').trim().toLowerCase() === selectedSite.trim().toLowerCase());
+  const displayedEntries = periodFilteredRows.filter(periodAndSiteFilter);
+  const earned = totalEarned(displayedEntries);
+  const payments = totalPayments(displayedEntries);
+  const advances = totalAdvances(displayedEntries);
+  const received = totalReceived(displayedEntries);
+  const status = pendingStatus(displayedEntries);
 
   const filteredRows = useMemo(() => {
-    const sorted = sortedByDateDesc(entries);
-    if (!selectedSite) return sorted;
-    const target = selectedSite.trim().toLowerCase();
-    return sorted.filter(
-      (item) => (item.site || '').trim().toLowerCase() === target
-    );
-  }, [entries, selectedSite]);
+    return sortedByDateDesc(displayedEntries);
+  }, [displayedEntries]);
 
   const typeLabel = (type) => {
     if (type === 'payment') return t('history_type_payment');
     if (type === 'advance') return t('history_type_advance');
     return t('history_type_work');
+  };
+
+  const periodLabel = {
+    all: t('history_period_all'),
+    today: t('history_period_today'),
+    week: t('history_period_week'),
+    month: t('history_period_month'),
+    'last-month': t('history_period_last_month'),
+  }[selectedPeriod];
+
+  const speakStatement = async () => {
+    const siteText = selectedSite || t('statement_site_all');
+    const balanceText =
+      status.state === 'settled'
+        ? t('balance_settled')
+        : status.state === 'advance_outstanding'
+          ? t('balance_advance_outstanding', { amount: status.amount })
+          : t('balance_owed_to_worker', { amount: status.amount });
+    await speechOutput.speak(
+      `${siteText}। ${periodLabel}। ${t('statement_total_earned')} ${earned} रुपये। ${t('statement_total_received')} ${received} रुपये। ${balanceText}`,
+      { lang: 'hi-IN' }
+    );
+  };
+
+  const shareStatement = () => {
+    const siteText = selectedSite || t('statement_site_all');
+    const text =
+      `${t('app_name')} — ${t('statement_title')}\n${siteText} · ${periodLabel}\n` +
+      `${t('statement_total_earned')}: ₹${formatRupee(earned)}\n` +
+      `${t('statement_total_received')}: ₹${formatRupee(received)}\n` +
+      `${t('statement_pending_label')}: ₹${formatRupee(status.amount)}\n` +
+      t('statement_disclaimer');
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      navigator.share({ title: t('statement_title'), text }).catch(() => {});
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    }
   };
 
   return (
@@ -82,22 +152,48 @@ export const StatementScreen = ({ entries = [] }) => {
           </button>
         </div>
 
-        <div className="form-field no-print">
-          <label htmlFor="statement-site-filter">
-            {t('statement_site_filter_label')}
-          </label>
-          <select
-            id="statement-site-filter"
-            value={selectedSite}
-            onChange={(e) => setSelectedSite(e.target.value)}
-          >
-            <option value="">{t('statement_site_all')}</option>
-            {sites.map((site) => (
-              <option key={site} value={site}>
-                {site}
-              </option>
-            ))}
-          </select>
+        <div className="statement-filter-grid no-print">
+          <div className="form-field">
+            <label htmlFor="statement-site-filter">
+              {t('statement_site_filter_label')}
+            </label>
+            <select
+              id="statement-site-filter"
+              value={selectedSite}
+              onChange={(e) => setSelectedSite(e.target.value)}
+            >
+              <option value="">{t('statement_site_all')}</option>
+              {sites.map((site) => (
+                <option key={site} value={site}>
+                  {site}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="form-field">
+            <label htmlFor="statement-period-filter">{t('statement_period_filter')}</label>
+            <select
+              id="statement-period-filter"
+              value={selectedPeriod}
+              onChange={(e) => setSelectedPeriod(e.target.value)}
+            >
+              <option value="all">{t('history_period_all')}</option>
+              <option value="today">{t('history_period_today')}</option>
+              <option value="week">{t('history_period_week')}</option>
+              <option value="month">{t('history_period_month')}</option>
+              <option value="last-month">{t('history_period_last_month')}</option>
+            </select>
+          </div>
+        </div>
+        <div className="statement-action-row no-print">
+          <button type="button" className="action-btn btn-secondary" onClick={speakStatement}>
+            <SpeakerIcon size={22} />
+            <span>{t('statement_speak_btn')}</span>
+          </button>
+          <button type="button" className="action-btn btn-ghost" onClick={shareStatement}>
+            <ShareIcon size={22} />
+            <span>{t('statement_share_btn')}</span>
+          </button>
         </div>
       </div>
 

@@ -17,7 +17,7 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
 
   it('renders the prominent microphone button and collapsible examples', () => {
     render(<App />);
-    expect(screen.getByText('बोलकर दर्ज करें')).toBeInTheDocument();
+    expect(screen.getByText('साथी से बोलें')).toBeInTheDocument();
     const toggle = screen.getByRole('button', { name: 'उदाहरण' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
@@ -44,7 +44,7 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
 
     const homeTab = screen.getByLabelText('होम स्क्रीन');
     fireEvent.click(homeTab);
-    expect(screen.getByText('बोलकर दर्ज करें')).toBeInTheDocument();
+    expect(screen.getByText('साथी से बोलें')).toBeInTheDocument();
   });
 
   it('renders voice diagnostics only with the explicit debug query', () => {

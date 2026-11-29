@@ -45,6 +45,30 @@ const makeEntries = () => [
 
 // ── History Screen ───────────────────────────────────────────────
 describe('HistoryScreen', () => {
+  it('filters history by type, site and period and speaks the shown summary', async () => {
+    const speakSpy = vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
+    render(
+      <HistoryScreen
+        entries={makeEntries()}
+        onUpdateEntry={vi.fn()}
+        onDeleteEntry={vi.fn()}
+        onImportEntries={vi.fn()}
+      />
+    );
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'प्रकार' }), {
+      target: { value: 'payment' },
+    });
+    expect(screen.queryByTestId('history-row-e1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('history-row-e2')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'साइट / ठेकेदार' }), {
+      target: { value: 'शर्मा जी' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'दिखा हिसाब सुनाएँ' }));
+    expect(speakSpy).toHaveBeenCalled();
+  });
+
   it('renders real entries grouped by date', () => {
     render(
       <HistoryScreen
@@ -276,6 +300,18 @@ describe('HistoryScreen', () => {
 
 // ── Statement Screen ─────────────────────────────────────────────
 describe('StatementScreen', () => {
+  it('reads the statement and offers a share action', async () => {
+    const speakSpy = vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
+    render(<StatementScreen entries={makeEntries()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'सुनाएँ' }));
+    expect(speakSpy).toHaveBeenCalledWith(
+      expect.stringContaining('कुल कमाई'),
+      { lang: 'hi-IN' }
+    );
+    expect(screen.getByRole('button', { name: 'व्हाट्सऐप / शेयर' })).toBeInTheDocument();
+  });
+
   it('shows totals matching ledger selectors', () => {
     render(<StatementScreen entries={makeEntries()} />);
 
@@ -301,7 +337,7 @@ describe('StatementScreen', () => {
   it('site filter changes totals correctly', () => {
     render(<StatementScreen entries={makeEntries()} />);
 
-    const select = screen.getByRole('combobox');
+    const select = screen.getByRole('combobox', { name: 'साइट / ठेकेदार चुनें' });
     fireEvent.change(select, { target: { value: 'शर्मा जी' } });
 
     // शर्मा जी: earned=500, payments=200, advances=0, pending=300
@@ -313,7 +349,7 @@ describe('StatementScreen', () => {
 
   it('shows empty state when no entries match the filter', () => {
     render(<StatementScreen entries={makeEntries()} />);
-    const select = screen.getByRole('combobox');
+    const select = screen.getByRole('combobox', { name: 'साइट / ठेकेदार चुनें' });
     // Filter by a site that only has the advance entry, then... actually
     // let's filter to 'रमेश ठेकेदार' which has 1 advance entry — table should show it
     fireEvent.change(select, { target: { value: 'रमेश ठेकेदार' } });

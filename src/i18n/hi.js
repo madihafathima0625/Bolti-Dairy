@@ -19,6 +19,7 @@ const hi = {
 
   /* ── Mic button / listening ──────────────────────────────────── */
   mic_label: 'बोलकर दर्ज करें',
+  partner_mic_label: 'साथी से बोलें',
   mic_listening: 'सुन रहा हूँ…',
   mic_speaking: 'बोल रहा हूँ…',
   mic_processing: 'समझ रहा हूँ…',
@@ -102,13 +103,18 @@ const hi = {
 
   /* ── Conversational partner mode ─────────────────────────────── */
   partner_greeting: 'नमस्ते, बोलिए',
-  partner_speak_again: 'ठीक है, फिर से बोलिए',
+  partner_speak_again: 'कोई बात नहीं, फिर आराम से बताइए',
+  partner_action_done: 'ठीक है, बदलाव कर दिया।',
+  partner_action_kept: 'ठीक है, कुछ नहीं बदला।',
+  partner_delete_confirm: '{type}, {amount} रुपये, {site} की एंट्री मिटाऊँ? हाँ या नहीं बोलिए।',
+  partner_edit_confirm: '{oldAmount} रुपये की जगह {newAmount} रुपये कर दूँ?',
+  partner_edit_ambiguous: 'उस रकम की कई एंट्री हैं। साइट या तारीख़ बताइए।',
   partner_anything_else: 'और कुछ?',
   partner_silence_help: 'बोलिए, जैसे: आज 350 रुपये काम किया',
   confirm_unclear_retry: 'कृपया साफ़ बोलें, हाँ या नहीं।',
-  voice_navigate_home: 'होम स्क्रीन पर जा रहे हैं।',
-  voice_navigate_history: 'इतिहास दिखा रहा हूँ।',
-  voice_navigate_statement: 'हिसाब पर्ची दिखा रहा हूँ।',
+  voice_navigate_home: 'ठीक है, होम पर चलते हैं।',
+  voice_navigate_history: 'ठीक है, इतिहास खोल रहा हूँ। काम, भुगतान या पिछली एंट्री—क्या देखना है?',
+  voice_navigate_statement: 'ठीक है, हिसाब पर्ची खोल रहा हूँ।',
   history_voice_entry: '{date} को {site} पर {type} के {amount} रुपये दर्ज हुए।',
   history_voice_no_site: 'बिना साइट के',
   history_voice_empty: 'अभी कोई प्रविष्टि दर्ज नहीं है।',
@@ -156,6 +162,8 @@ const hi = {
   quick_ask_pending: 'कितने पैसे बाकी हैं?',
   quick_ask_earned: 'कुल कमाई',
   quick_ask_received: 'कितने पैसे मिले',
+  quick_ask_last: 'पिछला हिसाब',
+  quick_ask_today: 'आज कितना काम हुआ',
 
   /* ── Recent activity ─────────────────────────────────────────── */
   activity_title: 'हाल की गतिविधियाँ',
@@ -204,6 +212,19 @@ const hi = {
   history_import_confirm_no: 'रद्द करें',
   history_import_success: '{count} प्रविष्टियाँ सफलतापूर्वक वापस आ गईं।',
   history_import_error: 'फ़ाइल सही नहीं है। दूसरी कॉपी चुनें।',
+  history_filter_title: 'इतिहास छाँटें',
+  history_filter_type: 'प्रकार',
+  history_filter_all_types: 'सभी प्रकार',
+  history_filter_site: 'साइट / ठेकेदार',
+  history_filter_all_sites: 'सभी साइटें',
+  history_filter_period: 'अवधि',
+  history_period_all: 'पूरा हिसाब',
+  history_period_today: 'आज',
+  history_period_week: 'पिछले 7 दिन',
+  history_period_month: 'इस महीने',
+  history_period_last_month: 'पिछला महीना',
+  history_listen_summary: 'दिखा हिसाब सुनाएँ',
+  history_filter_applied: 'ठीक है, हिसाब छाँट दिया है।',
 
   /* ── Statement screen ───────────────────────────────────────── */
   statement_title: 'मज़दूरी विवरण',
@@ -225,6 +246,10 @@ const hi = {
   statement_empty: 'इस चयन के लिए कोई प्रविष्टि नहीं है।',
   statement_disclaimer: 'अस्वीकरण: यह विवरण मज़दूर द्वारा स्वयं दर्ज किया गया है। इसकी स्वतंत्र रूप से पुष्टि नहीं हुई है और यह कोई कानूनी प्रमाणपत्र नहीं है।',
   statement_print_btn: 'प्रिंट / PDF',
+  statement_period_filter: 'अवधि',
+  statement_speak_btn: 'सुनाएँ',
+  statement_share_btn: 'व्हाट्सऐप / शेयर',
+  statement_filter_applied: 'ठीक है, हिसाब पर्ची की अवधि बदल दी है।',
 
   /* ── Stage B: Picture-first tiles, confirmation, guide ───────── */
   tile_earned_label: 'कमाई',

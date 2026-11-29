@@ -17,7 +17,7 @@ export const MicButton = ({
   const isProcessing = flowState === 'processing';
   const isConfirming = flowState === 'confirming' && draft;
 
-  let labelText = t('mic_label');
+  let labelText = t('partner_mic_label');
   if (isSpeaking) {
     labelText = t('mic_speaking');
   } else if (isListening) {

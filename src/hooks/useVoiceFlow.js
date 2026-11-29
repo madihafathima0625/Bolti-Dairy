@@ -110,9 +110,10 @@ function numberToHindiWords(value) {
 
 function getNavigationCommand(text) {
   const norm = normalize(text);
-  if (/^(?:होम|होम दिखाओ|होम पर जाओ)$/i.test(norm)) return 'home';
-  if (/^(?:हिस्ट्री दिखाओ|इतिहास दिखाओ|इतिहास)$/i.test(norm)) return 'history';
-  if (/^(?:स्टेटमेंट दिखाओ|हिसाब पर्ची दिखाओ|स्टेटमेंट)$/i.test(norm)) return 'statement';
+  if (/(?:काम\s+किया|मजदूरी|रुपये|रुपए|दिए|मिले|एडवांस)/.test(norm)) return null;
+  if (/^(?:होम|घर|होम दिखाओ|होम पे चलो|होम पर चलो|मुख्य स्क्रीन)$/i.test(norm) || /होम\s+(?:खोल|दिख|चल)/i.test(norm)) return 'home';
+  if (/^(?:हिस्ट्री दिखाओ|इतिहास दिखाओ|इतिहास खोलो|इतिहास)$/i.test(norm) || /(?:इतिहास|हिस्ट्री)\s+(?:खोल|दिख|देख)/i.test(norm)) return 'history';
+  if (/^(?:स्टेटमेंट दिखाओ|हिसाब पर्ची दिखाओ|हिसाब पर्ची खोलो|स्टेटमेंट|हिसाब पर्ची)$/i.test(norm) || /(?:हिसाब\s+पर्ची|स्टेटमेंट)\s+(?:खोल|दिख|देख)/i.test(norm)) return 'statement';
   return null;
 }
 
@@ -125,6 +126,33 @@ function getHistoryCount(text) {
 
 function isHistoryDeleteCommand(text) {
   return /^(?:(?:आखिरी|आख़िरी)\s+)?(?:एंट्री\s+)?हटाओ$/i.test(normalize(text));
+}
+
+function getPeriodFilter(text) {
+  const norm = normalize(text);
+  if (/(?:आज|aaj)/.test(norm)) return 'today';
+  if (/(?:पिछले\s+सात|आठ|सप्ताह|7\s+दिन)/.test(norm)) return 'week';
+  if (/(?:पिछले\s+महीने|last\s+month)/.test(norm)) return 'last-month';
+  if (/(?:इस\s+महीने|इस\s+माह|month)/.test(norm)) return 'month';
+  return null;
+}
+
+function getHistoryFilter(text) {
+  const norm = normalize(text);
+  const result = {};
+  if (/(?:सिर्फ|केवल|बस)?\s*(?:काम|मजदूरी|कमाई)/.test(norm)) result.type = 'work';
+  if (/(?:सिर्फ|केवल|बस)?\s*(?:भुगतान|पैसा मिला|मिला पैसा)/.test(norm)) result.type = 'payment';
+  if (/(?:सिर्फ|केवल|बस)?\s*(?:एडवांस|पेशगी)/.test(norm)) result.type = 'advance';
+  const period = getPeriodFilter(norm);
+  if (period) result.period = period;
+  return result;
+}
+
+function findVoiceEdit(text) {
+  const norm = normalize(text);
+  const amounts = parseAmounts(norm).filter((candidate) => !candidate.followedByUnit);
+  if (amounts.length < 2) return null;
+  return { oldAmount: amounts[0].value, newAmount: amounts[1].value };
 }
 
 /**
@@ -263,6 +291,12 @@ export function createVoiceFlowController(deps = {}) {
     : SPEECH_RECOGNITION_ECHO_DELAY_MS;
   const onChange = deps.onChange || (() => {});
   const onNavigate = deps.onNavigate || (() => {});
+  const onHistoryFilter = deps.onHistoryFilter || (() => {});
+  const onStatementFilter = deps.onStatementFilter || (() => {});
+  const onUpdateEntry = deps.onUpdateEntry || (() => {});
+  const onDeleteEntry = deps.onDeleteEntry || (() => {});
+  const onVoiceDeleteRequest = deps.onVoiceDeleteRequest || (() => {});
+  const onVoiceEditRequest = deps.onVoiceEditRequest || (() => {});
 
   const speechSupported = speechIn.isSupported();
   const initialEntries = storageApi.loadEntries();
@@ -303,6 +337,8 @@ export function createVoiceFlowController(deps = {}) {
     sessionActive: false,
     editAmountPending: false,
     largeConfirmStage: 0,
+    partnerAction: null,
+    partnerAction: null,
   };
 
   function emit() {
@@ -663,6 +699,126 @@ export function createVoiceFlowController(deps = {}) {
     // Reset silence retry counter on any actual speech
     setState({ silenceRetries: 0 });
     resetSessionSilenceTimer();
+
+    if (state.partnerAction) {
+      const action = state.partnerAction;
+      const decision = parseConfirmation(text);
+      if (decision === 'yes') {
+        if (action.kind === 'delete') {
+          onDeleteEntry(action.entry.id);
+          setState({
+            entries: state.entries.filter((entry) => entry.id !== action.entry.id),
+          });
+        }
+        if (action.kind === 'edit') {
+          onUpdateEntry(action.entry.id, action.changes);
+          setState({
+            entries: state.entries.map((entry) => entry.id === action.entry.id ? { ...entry, ...action.changes } : entry),
+          });
+        }
+        setState({ partnerAction: null, flowState: 'saved', listenContext: 'after_save', answerText: t('partner_action_done') });
+        await speakAndMaybeListen(t('partner_action_done'), {
+          listenAfter: true,
+          context: 'after_save',
+        });
+        return;
+      }
+      if (decision === 'no') {
+        setState({ partnerAction: null, flowState: 'idle', listenContext: 'utterance' });
+        await speakAndMaybeListen(t('partner_action_kept'), {
+          listenAfter: true,
+          context: 'utterance',
+        });
+        return;
+      }
+      if (state.reaskCount < 1) {
+        setState({ reaskCount: state.reaskCount + 1 });
+        await speakAndMaybeListen(t('confirm_unclear_retry'), {
+          listenAfter: true,
+          context: 'partner_action',
+        });
+      }
+      return;
+    }
+
+    const historyFilter = getHistoryFilter(text);
+    const isEntryWithAmount = parseAmounts(text).some((candidate) => !candidate.followedByUnit);
+    if ((/हिस्ट्री|इतिहास/.test(normalize(text)) || /दिखा.*हिसाब/.test(normalize(text))) &&
+        (historyFilter.type || historyFilter.period) &&
+        !isEntryWithAmount) {
+      onNavigate('history');
+      onHistoryFilter(historyFilter);
+      await speakAndMaybeListen(t('history_filter_applied'), {
+        listenAfter: true,
+        context: 'utterance',
+      });
+      return;
+    }
+
+    const isStatementFilterRequest = /हिसाब\s+पर्ची|स्टेटमेंट/.test(normalize(text));
+    if (isStatementFilterRequest) {
+      onNavigate('statement');
+      const period = getPeriodFilter(normalize(text));
+      if (period) onStatementFilter({ period });
+      await speakAndMaybeListen(t('statement_filter_applied'), {
+        listenAfter: true,
+        context: 'utterance',
+      });
+      return;
+    }
+
+    if (!state.draft) {
+      const deleteNorm = normalize(text);
+      const deleteMatch =
+        /(आखिरी|आख़िरी)\s+(?:वाला\s+)?(?:एंट्री\s+)?हटा|आखिरी\s+वाला\s+हटा|वो\s+आखिरी/.test(deleteNorm);
+      if (deleteMatch) {
+        const entry = sortedByDateDesc(state.entries)[0];
+        if (entry) {
+          onNavigate('history');
+          onVoiceDeleteRequest(entry.id);
+          setState({
+            partnerAction: { kind: 'delete', entry, changes: null },
+            flowState: 'confirming',
+            listenContext: 'partner_action',
+            reaskCount: 0,
+          });
+          await speakAndMaybeListen(
+            t('partner_delete_confirm', { type: t(entry.type === 'work' ? 'history_type_work' : entry.type === 'payment' ? 'history_type_payment' : 'history_type_advance'), amount: entry.amount, site: entry.site || t('history_voice_no_site') }),
+            { listenAfter: true, context: 'partner_action' }
+          );
+          return;
+        }
+      }
+
+      const editMatch = findVoiceEdit(text);
+      if (editMatch && /बदल|कर\s*दो|करके/.test(normalize(text))) {
+        const candidates = state.entries.filter((entry) => entry.amount === editMatch.oldAmount);
+        if (candidates.length === 1) {
+          const entry = candidates[0];
+          const changes = { amount: editMatch.newAmount };
+          onNavigate('history');
+          onVoiceEditRequest(entry.id, changes);
+          setState({
+            partnerAction: { kind: 'edit', entry, changes },
+            flowState: 'confirming',
+            listenContext: 'partner_action',
+            reaskCount: 0,
+          });
+          await speakAndMaybeListen(
+            t('partner_edit_confirm', { oldAmount: editMatch.oldAmount, newAmount: editMatch.newAmount }),
+            { listenAfter: true, context: 'partner_action' }
+          );
+          return;
+        }
+        if (candidates.length > 1) {
+          await speakAndMaybeListen(t('partner_edit_ambiguous'), {
+            listenAfter: true,
+            context: 'utterance',
+          });
+          return;
+        }
+      }
+    }
 
     if (!state.draft && state.listenContext !== 'edit_amount') {
       const navigation = getNavigationCommand(text);

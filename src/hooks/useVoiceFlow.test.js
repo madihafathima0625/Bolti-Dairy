@@ -205,7 +205,15 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     clearMemoryStore();
   });
 
-  function setupPartner({ noVoice = false, autoListen = true, onNavigate } = {}) {
+  function setupPartner({
+    noVoice = false,
+    autoListen = true,
+    onNavigate,
+    onUpdateEntry,
+    onDeleteEntry,
+    onVoiceDeleteRequest,
+    onVoiceEditRequest,
+  } = {}) {
     const speechIn = makeMockSpeechInput({ supported: true });
     let pendingSpeakResolvers = [];
 
@@ -239,6 +247,10 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
       noVoiceDelayMs: 0,
       echoDelayMs: 0,
       onNavigate,
+      onUpdateEntry,
+      onDeleteEntry,
+      onVoiceDeleteRequest,
+      onVoiceEditRequest,
       onChange: (st) => {
         transitions.push(st);
         // Invariant: listening must NEVER be active while speaking
@@ -331,7 +343,7 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     await speechIn.triggerFinal('नहीं');
     expect(ctrl.getState().entries).toHaveLength(0);
     expect(ctrl.getState().draft).toBeNull();
-    expect(speechOut.speak).toHaveBeenLastCalledWith('ठीक है, फिर से बोलिए', { lang: 'hi-IN' });
+    expect(speechOut.speak).toHaveBeenLastCalledWith('कोई बात नहीं, फिर आराम से बताइए', { lang: 'hi-IN' });
     expect(ctrl.getState().flowState).toBe('listening');
     expect(speechIn.start.mock.calls.length).toBe(startsBefore + 1);
   });
@@ -442,7 +454,10 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     await ctrl.handleMicTap();
     await speechIn.triggerFinal('हिस्ट्री दिखाओ');
     expect(onNavigate).toHaveBeenLastCalledWith('history');
-    expect(speechOut.speak).toHaveBeenLastCalledWith('इतिहास दिखा रहा हूँ।', { lang: 'hi-IN' });
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      'ठीक है, इतिहास खोल रहा हूँ। काम, भुगतान या पिछली एंट्री—क्या देखना है?',
+      { lang: 'hi-IN' }
+    );
 
     await speechIn.triggerFinal('आज हिस्ट्री दिखाओ साइट पर 350 रुपये काम किया');
     expect(onNavigate).toHaveBeenCalledTimes(1);
@@ -606,7 +621,7 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     expect(ctrl.getState().draft).toBeNull();
     expect(ctrl.getState().entries).toHaveLength(0);
     expect(speechOut.speak).toHaveBeenLastCalledWith(
-      'ठीक है, फिर से बोलिए',
+      'कोई बात नहीं, फिर आराम से बताइए',
       { lang: 'hi-IN' }
     );
   });
@@ -626,7 +641,7 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     expect(speechOut.speak.mock.lastCall[0]).toContain('तीन सौ पचास रुपये');
   });
 
-  it('keeps deletion touch-only and directs the user to the screen', async () => {
+  it('asks before deleting the latest entry by voice', async () => {
     const { ctrl, speechIn, speechOut } = setupPartner();
     await ctrl.handleMicTap();
     await speechIn.triggerFinal('आज 350 रुपये काम किया');
@@ -634,9 +649,51 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     await speechIn.triggerFinal('आखिरी एंट्री हटाओ');
 
     expect(ctrl.getState().entries).toHaveLength(1);
-    expect(speechOut.speak).toHaveBeenLastCalledWith(
-      'हटाने के लिए स्क्रीन पर हटाएँ बटन दबाएँ।',
-      { lang: 'hi-IN' }
+    expect(speechOut.speak.mock.lastCall[0]).toContain('350 रुपये');
+    expect(speechOut.speak.mock.lastCall[0]).toContain('मिटाऊँ');
+    expect(ctrl.getState().partnerAction).toMatchObject({ kind: 'delete' });
+  });
+
+  it('deletes the latest entry only after a clear spoken yes', async () => {
+    const onDeleteEntry = vi.fn();
+    const onVoiceDeleteRequest = vi.fn();
+    const { ctrl, speechIn } = setupPartner({
+      onDeleteEntry,
+      onVoiceDeleteRequest,
+    });
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('आज 350 रुपये काम किया');
+    await speechIn.triggerFinal('हाँ');
+    await speechIn.triggerFinal('आखिरी वाला हटा दो');
+
+    expect(onVoiceDeleteRequest).toHaveBeenCalledWith(
+      ctrl.getState().partnerAction.entry.id
+    );
+    await speechIn.triggerFinal('नहीं');
+    expect(onDeleteEntry).not.toHaveBeenCalled();
+  });
+
+  it('edits a uniquely matching amount only after spoken confirmation', async () => {
+    const onUpdateEntry = vi.fn();
+    const onVoiceEditRequest = vi.fn();
+    const { ctrl, speechIn } = setupPartner({
+      onUpdateEntry,
+      onVoiceEditRequest,
+    });
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('आज 350 रुपये काम किया');
+    await speechIn.triggerFinal('हाँ');
+    await speechIn.triggerFinal('वो 350 वाला बदल के 400 कर दो');
+
+    const entryId = ctrl.getState().partnerAction.entry.id;
+    expect(onVoiceEditRequest).toHaveBeenCalledWith(
+      entryId,
+      { amount: 400 }
+    );
+    await speechIn.triggerFinal('हाँ');
+    expect(onUpdateEntry).toHaveBeenCalledWith(
+      entryId,
+      { amount: 400 }
     );
   });
 

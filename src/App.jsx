@@ -40,7 +40,41 @@ function readSeenGuideFlag() {
 
 export const App = () => {
   const [activeTab, setActiveTab] = useState('home');
-  const voiceFlow = useVoiceFlow({ onNavigate: setActiveTab });
+  const [historyType, setHistoryType] = useState('all');
+  const [historySite, setHistorySite] = useState('');
+  const [historyPeriod, setHistoryPeriod] = useState('all');
+  const [statementSite, setStatementSite] = useState('');
+  const [statementPeriod, setStatementPeriod] = useState('all');
+  const [voiceDeleteId, setVoiceDeleteId] = useState(null);
+  const [voiceEditRequest, setVoiceEditRequest] = useState(null);
+  const voiceFlow = useVoiceFlow({
+    onNavigate: setActiveTab,
+    onHistoryFilter: ({ type, site, period }) => {
+      if (type !== undefined) setHistoryType(type);
+      if (site !== undefined) setHistorySite(site);
+      if (period !== undefined) setHistoryPeriod(period);
+    },
+    onStatementFilter: ({ site, period }) => {
+      if (site !== undefined) setStatementSite(site);
+      if (period !== undefined) setStatementPeriod(period);
+    },
+    onUpdateEntry: (id, changes) => {
+      setEntries((current) => {
+        const next = updateEntry(current, id, changes);
+        saveEntries(next);
+        return next;
+      });
+    },
+    onDeleteEntry: (id) => {
+      setEntries((current) => {
+        const next = removeEntry(current, id);
+        saveEntries(next);
+        return next;
+      });
+    },
+    onVoiceDeleteRequest: (id) => setVoiceDeleteId({ id, nonce: Date.now() }),
+    onVoiceEditRequest: (id, changes) => setVoiceEditRequest({ id, changes, nonce: Date.now() }),
+  });
   const showVoiceDebug =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('debug') === '1';
@@ -197,6 +231,27 @@ export const App = () => {
                   <span>{t('quick_ask_received')}</span>
                 </button>
               </div>
+              <div className="quick-ask-secondary">
+                <button
+                  type="button"
+                  className="quick-ask-button"
+                  onClick={() => setActiveTab('history')}
+                >
+                  <PendingIcon size={22} />
+                  <span>{t('quick_ask_last')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="quick-ask-button"
+                  onClick={() => {
+                    setHistoryPeriod('today');
+                    setActiveTab('history');
+                  }}
+                >
+                  <WorkIcon size={22} />
+                  <span>{t('quick_ask_today')}</span>
+                </button>
+              </div>
             </section>
 
             {errorText && (
@@ -314,10 +369,26 @@ export const App = () => {
             onUpdateEntry={handleUpdateEntry}
             onDeleteEntry={handleDeleteEntry}
             onImportEntries={handleImportEntries}
+            selectedType={historyType}
+            onSelectedTypeChange={setHistoryType}
+            selectedSite={historySite}
+            onSelectedSiteChange={setHistorySite}
+            selectedPeriod={historyPeriod}
+            onSelectedPeriodChange={setHistoryPeriod}
+            voiceDeleteId={voiceDeleteId}
+            voiceEditRequest={voiceEditRequest}
           />
         )}
 
-        {activeTab === 'statement' && <StatementScreen entries={entries} />}
+        {activeTab === 'statement' && (
+          <StatementScreen
+            entries={entries}
+            selectedSite={statementSite}
+            onSelectedSiteChange={setStatementSite}
+            selectedPeriod={statementPeriod}
+            onSelectedPeriodChange={setStatementPeriod}
+          />
+        )}
       </main>
 
       <BottomNav activeTab={activeTab} onTabChange={handleTabChange} />
