@@ -1,89 +1,63 @@
 # बोलती डायरी (Bolti Diary)
 
-> **Your Work. Your Wages. Your Voice.**  
+> **Your Work. Your Wages. Your Voice.**
 > *आपका काम • आपकी कमाई • आपकी आवाज़*
 
-A mobile-first, voice-first wage diary designed for daily-wage workers in India. Workers can record workdays, wages, advances, and payments in spoken Hindi (`hi-IN`) and track what they have earned and what is pending.
+A voice-first wage diary for daily-wage and migrant workers in India. The worker speaks in Hindi to record workdays, wages, advances and payments. The app reads the entry back, asks for confirmation, and saves it on the device. No contractor or employer account is needed.
 
----
+Built for the Scaler x Wispr Flow hackathon, Round 2. Theme: Everyday Access for All.
 
-## 🎨 Color Palette (Warm Plum & Ivory)
+Live demo: [PASTE VERCEL LINK] | Demo video: [PASTE YOUTUBE LINK]
 
-- **Background:** `#FAF5F0`
-- **Main text:** `#2B1727`
-- **Muted text:** `#6A5662`
-- **Primary plum:** `#8B2860`
-- **Deep plum:** `#6E1F4B`
-- **Pink tint:** `#F3DDE9`
-- **Teal tint:** `#E0F0EC`
-- **Teal text:** `#28594D`
-- **Deep teal:** `#1D6B63`
-- **Amber tint:** `#FBEBCB`
-- **Amber text:** `#6B4400`
-- **Border:** `#E8D9C6`
-- **Cards:** `#FFFFFF`
+## What it does
 
----
+- Speak a work entry, e.g. "Aaj Sharma ji ke site pe kaam kiya, 350 rupaye". The app repeats it and asks whether to save. Say "haan" to save.
+- Record payments and advances by voice.
+- Ask "mere kitne paise baaki hain" to hear the pending balance.
+- Never saves a wage amount silently. Unclear speech is confirmed or repeated.
+- Home screen with three money tiles (earned, received, pending), each with a speaker button.
+- History with filters, two-step delete, and backup export/import.
+- Printable wage statement (print/PDF) with a short disclaimer.
 
-## 📱 Stage 1 Completed Features
+Accounting: earned = sum of work entries; received = payments + advances; pending = earned - received (negative means an advance is still outstanding).
 
-1. **Brand Identity & Header:**
-   - App title: **बोलती डायरी** (Bolti Diary)
-   - Tagline: *आपका काम • आपकी कमाई • आपकी आवाज़*
-   - Hindi language indicator badge (`हिंदी`)
-2. **Prominent Voice Action Button:**
-   - Big, centered microphone button labelled **"बोलकर दर्ज करें"** with visual pulse aura.
-   - Example prompts explaining natural Hindi voice phrasing (e.g. *"आज 550 रुपये की दिहाड़ी की"*).
-   - Informative stage modal when tapped, describing the next voice engine phase.
-3. **Three Financial Summary Cards:**
-   - **कुल कमाई (Total earned)**
-   - **प्राप्त राशि (Amount received)**
-   - **बाकी राशि (Pending amount)**
-4. **Recent Activity Stream:**
-   - Badged list of recent wages, cash payments, and advances.
-   - Clearly distinguished between sample preview and user records.
-   - Interactive toggle to view sample preview or clean blank diary.
-5. **Bottom Navigation (390px mobile-first layout):**
-   - **होम (Home)**: Main dashboard.
-   - **इतिहास (History)**: Detailed ledger records view (placeholder preview).
-   - **हिसाब पर्ची (Statement)**: Contractor wage slip view (placeholder preview).
-6. **Containerization & Tests:**
-   - Dockerfile (multi-stage build with Nginx) & `docker-compose.yml`
-   - Vitest unit tests verifying components, navigation, and state.
+## Run with Docker Compose
 
----
+Requires Docker Desktop (or Docker Engine with Compose).
 
-## 🚀 How to Run
+    docker compose up --build
 
-### Option 1: Local Development (Node.js)
+Then open http://localhost:3000
 
-```bash
-# Install dependencies
-npm install
+- No `.env` file and no API keys are needed. `.env.example` is only a placeholder.
+- The first build takes a couple of minutes because base images are downloaded.
+- Stop with Ctrl+C, then run `docker compose down`.
+- Tested with Docker Desktop on Windows.
 
-# Start Vite development server
-npm run dev
-```
+## Run locally without Docker
 
-App will be available at: `http://localhost:3000`
+    npm install
+    npm run dev
 
-### Option 2: Run Tests
+Open the URL shown in the terminal.
 
-```bash
-npm test
-```
+## Tests and build
 
-### Option 3: Production Build
+    npm test -- --run
+    npm run build
 
-```bash
-npm run build
-npm run preview
-```
+## Tech stack
 
-### Option 4: Run with Docker Compose
+React, Vite, plain CSS, browser SpeechRecognition (hi-IN), browser speechSynthesis, localStorage, Vitest, nginx (in Docker). No backend, no paid API, no LLM.
 
-```bash
-docker compose up --build
-```
+## Honest limitations
 
-Access the app at: `http://localhost:3000`
+- Records are **self-reported**. They are not verified proof of work, not a legal document, and do not guarantee payment.
+- Speech recognition uses the browser's own service. It may send audio to the browser vendor's cloud and may need internet. Voice is not private or offline.
+- Data is stored **unencrypted on one device** (localStorage). Clearing site data erases it. Use the backup export. There is no app lock or PIN yet.
+- Hindi only. Tested on Chrome on Android. Other browsers are untested and may not support speech recognition.
+- Voice commands are fully driven on the Home screen. History and Statement are mostly tap-driven, and read-aloud on Statement is basic.
+
+## Roadmap (not built yet)
+
+Kannada and English, optional app lock and encryption, cloud backup, voice control on all screens, offline/PWA support.
