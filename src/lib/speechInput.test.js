@@ -76,6 +76,28 @@ describe('speechInput', () => {
     expect(onEnd).toHaveBeenCalledTimes(1);
   });
 
+  it('extends the auto-stop deadline while interim speech is arriving', () => {
+    let instance;
+    window.SpeechRecognition = vi.fn().mockImplementation(function () {
+      this.start = vi.fn();
+      this.stop = vi.fn();
+      this.abort = vi.fn();
+      instance = this;
+    });
+
+    start();
+    vi.advanceTimersByTime(9000);
+    instance.onresult({
+      resultIndex: 0,
+      results: [{ isFinal: false, 0: { transcript: 'आज शर्मा जी' } }],
+    });
+
+    vi.advanceTimersByTime(1000);
+    expect(instance.stop).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(9000);
+    expect(instance.stop).toHaveBeenCalledTimes(1);
+  });
+
   it('forwards interim, final, and mapped errors', () => {
     let instance;
     window.SpeechRecognition = vi.fn().mockImplementation(function () {
@@ -108,5 +130,67 @@ describe('speechInput', () => {
 
     instance.onerror({ error: 'aborted' });
     expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('concatenates all final result segments, including segments before resultIndex', () => {
+    let instance;
+    window.SpeechRecognition = vi.fn().mockImplementation(function () {
+      this.start = vi.fn();
+      this.stop = vi.fn();
+      this.abort = vi.fn();
+      instance = this;
+    });
+    const onFinal = vi.fn();
+    start({ onFinal });
+
+    instance.onresult({
+      resultIndex: 1,
+      results: [
+        { isFinal: true, 0: { transcript: 'आज शर्मा जी के साइट पे काम किया' } },
+        { isFinal: true, 0: { transcript: '350 रुपये' } },
+      ],
+    });
+
+    expect(onFinal).toHaveBeenCalledTimes(1);
+    expect(onFinal).toHaveBeenCalledWith('आज शर्मा जी के साइट पे काम किया 350 रुपये');
+
+    instance.onresult({
+      resultIndex: 1,
+      results: [
+        { isFinal: true, 0: { transcript: 'आज शर्मा जी के साइट पे काम किया' } },
+        { isFinal: true, 0: { transcript: '350 रुपये' } },
+      ],
+    });
+    expect(onFinal).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for all segments to finalize before forwarding a complete utterance', () => {
+    let instance;
+    window.SpeechRecognition = vi.fn().mockImplementation(function () {
+      this.start = vi.fn();
+      this.stop = vi.fn();
+      this.abort = vi.fn();
+      instance = this;
+    });
+    const onFinal = vi.fn();
+    start({ onFinal });
+
+    instance.onresult({
+      resultIndex: 1,
+      results: [
+        { isFinal: true, 0: { transcript: 'आज शर्मा जी के साइट पे काम किया' } },
+        { isFinal: false, 0: { transcript: '350 रुपये' } },
+      ],
+    });
+    expect(onFinal).not.toHaveBeenCalled();
+
+    instance.onresult({
+      resultIndex: 1,
+      results: [
+        { isFinal: true, 0: { transcript: 'आज शर्मा जी के साइट पे काम किया' } },
+        { isFinal: true, 0: { transcript: '350 रुपये' } },
+      ],
+    });
+    expect(onFinal).toHaveBeenCalledWith('आज शर्मा जी के साइट पे काम किया 350 रुपये');
   });
 });

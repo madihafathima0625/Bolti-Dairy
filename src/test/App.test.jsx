@@ -47,6 +47,21 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     expect(screen.getByText('बोलकर दर्ज करें')).toBeInTheDocument();
   });
 
+  it('renders voice diagnostics only with the explicit debug query', () => {
+    window.history.replaceState({}, '', '/');
+    const firstRender = render(<App />);
+    expect(screen.queryByTestId('voice-debug')).not.toBeInTheDocument();
+    firstRender.unmount();
+
+    window.history.replaceState({}, '', '/?debug=1');
+    const debugRender = render(<App />);
+    expect(screen.getByTestId('voice-debug')).toBeInTheDocument();
+    expect(screen.getByText('Last interim')).toBeInTheDocument();
+    expect(screen.getByText('Last speech error')).toBeInTheDocument();
+    debugRender.unmount();
+    window.history.replaceState({}, '', '/');
+  });
+
   it('ConfirmationCard renders large amount and the three action buttons', () => {
     const onConfirm = vi.fn();
     const onEdit = vi.fn();

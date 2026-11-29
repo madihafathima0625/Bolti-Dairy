@@ -87,11 +87,12 @@ describe('speechOutput', () => {
   });
 
   it('resolves via safety timeout if speechSynthesis never fires onend', async () => {
+    const cancelSpy = vi.fn();
     Object.defineProperty(window, 'speechSynthesis', {
       value: {
         getVoices: () => [{ lang: 'hi-IN', name: 'Hindi' }],
         speak: vi.fn(),
-        cancel: vi.fn(),
+        cancel: cancelSpy,
       },
       configurable: true,
     });
@@ -100,5 +101,6 @@ describe('speechOutput', () => {
     await vi.advanceTimersByTimeAsync(12000);
     const res = await promise;
     expect(res).toEqual({ spoken: true, reason: 'timeout' });
+    expect(cancelSpy).toHaveBeenCalledTimes(2);
   });
 });

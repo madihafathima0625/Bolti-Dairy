@@ -93,32 +93,44 @@ export function start({
   isListening = true;
   let receivedFinal = false;
 
-  clearAutoStopTimer();
-  autoStopTimer = setTimeout(() => {
-    if (activeRecognition === recognition && isListening && !receivedFinal) {
-      stop();
-    }
-  }, AUTO_STOP_MS);
+  const armAutoStopTimer = () => {
+    clearAutoStopTimer();
+    autoStopTimer = setTimeout(() => {
+      if (activeRecognition === recognition && isListening && !receivedFinal) {
+        stop();
+      }
+    }, AUTO_STOP_MS);
+  };
+  armAutoStopTimer();
 
   recognition.onresult = (event) => {
-    let interimTranscript = '';
-    let finalTranscript = '';
+    if (receivedFinal) return;
 
-    for (let i = event.resultIndex; i < event.results.length; i++) {
+    const interimSegments = [];
+    const finalSegments = [];
+
+    for (let i = 0; i < event.results.length; i++) {
       const result = event.results[i];
       const text = result && result[0] ? result[0].transcript : '';
       if (result.isFinal) {
-        finalTranscript += text;
+        if (text) finalSegments.push(text.trim());
       } else {
-        interimTranscript += text;
+        if (text) interimSegments.push(text.trim());
       }
     }
+
+    const interimTranscript = interimSegments.join(' ');
+    const finalTranscript = finalSegments.join(' ');
 
     if (interimTranscript && typeof onInterim === 'function') {
       onInterim(interimTranscript.trim());
     }
 
-    if (finalTranscript.trim()) {
+    if (interimTranscript) {
+      armAutoStopTimer();
+    }
+
+    if (finalTranscript && !interimTranscript) {
       receivedFinal = true;
       clearAutoStopTimer();
       if (typeof onFinal === 'function') {

@@ -13,6 +13,7 @@ function makeMockSpeechInput({ supported = true } = {}) {
     }),
     stop: vi.fn(),
     abort: vi.fn(),
+    triggerInterim: (text) => handlers.onInterim?.(text),
     triggerFinal: (text) => handlers.onFinal?.(text),
     triggerError: (code) => handlers.onError?.(code),
   };
@@ -456,6 +457,70 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     await speechIn.triggerFinal('हाँ');
     expect(ctrl.getState().entries).toHaveLength(1);
     expect(ctrl.getState().entries[0].amount).toBe(600);
+  });
+
+  it('keeps diagnostic transcript and parse details for the latest voice turn', async () => {
+    const { ctrl, speechIn } = setupPartner();
+    await ctrl.handleMicTap();
+    speechIn.triggerInterim('आज शर्मा जी के साइट पे काम');
+    await speechIn.triggerFinal('आज शर्मा जी के साइट पे काम किया 350 रुपये');
+
+    expect(ctrl.getState()).toMatchObject({
+      lastInterimTranscript: 'आज शर्मा जी के साइट पे काम',
+      lastFinalTranscript: 'आज शर्मा जी के साइट पे काम किया 350 रुपये',
+      lastParsedIntent: 'work',
+      lastNeedsClarification: false,
+    });
+
+    await speechIn.triggerError('network');
+    expect(ctrl.getState().lastSpeechErrorCode).toBe('network');
+  });
+
+  it('does not let a cancelled speech promise clear a newer speaking state', async () => {
+    const speechIn = makeMockSpeechInput();
+    const resolvers = [];
+    const speechOut = {
+      ...makeMockSpeechOutput(),
+      speak: vi.fn(() => new Promise((resolve) => resolvers.push(resolve))),
+    };
+    const ctrl = createVoiceFlowController({
+      speechInput: speechIn,
+      speechOutput: speechOut,
+      storage: { loadEntries, saveEntries, isPersistent },
+      getToday: () => '2026-11-28',
+      echoDelayMs: 0,
+    });
+    createdControllers.push(ctrl);
+
+    const staleGreeting = ctrl.handleMicTap();
+    ctrl.stopConversation();
+    const currentTurn = ctrl.handleTranscript('आज 350 रुपये काम किया');
+
+    resolvers[0]({ spoken: true });
+    await staleGreeting;
+    expect(ctrl.getState().isSpeaking).toBe(true);
+
+    resolvers[1]({ spoken: true });
+    await currentTurn;
+    expect(ctrl.getState().isSpeaking).toBe(false);
+  });
+
+  it('does not treat a delete word inside a work utterance as a delete command', async () => {
+    const { ctrl, speechIn, speechOut } = setupPartner();
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('आज साइट पर काम किया, 350 रुपये, पुराना सामान हटाओ');
+
+    expect(ctrl.getState().draft).toMatchObject({ type: 'work', amount: 350 });
+    expect(speechOut.speak).not.toHaveBeenLastCalledWith(
+      'हटाने के लिए स्क्रीन पर हटाएँ बटन दबाएँ।',
+      { lang: 'hi-IN' }
+    );
+    expect(ctrl.getState().flowState).toBe('confirming');
+    expect(ctrl.getState().entries).toHaveLength(0);
+
+    await speechIn.triggerFinal('हाँ');
+    expect(ctrl.getState().entries).toHaveLength(1);
+    expect(ctrl.getState().entries[0].amount).toBe(350);
   });
 
   it('cancel button discards the draft without ending an active session', async () => {

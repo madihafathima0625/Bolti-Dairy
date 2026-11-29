@@ -36,6 +36,9 @@ function readSeenGuideFlag() {
 export const App = () => {
   const [activeTab, setActiveTab] = useState('home');
   const voiceFlow = useVoiceFlow({ onNavigate: setActiveTab });
+  const showVoiceDebug =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('debug') === '1';
   const [entries, setEntries] = useState(() => voiceFlow.entries);
   const [seenGuide, setSeenGuide] = useState(() => readSeenGuideFlag());
 
@@ -116,6 +119,22 @@ export const App = () => {
   return (
     <div className="app-container">
       <Header />
+
+      {showVoiceDebug && (
+        <details className="voice-debug-strip no-print" data-testid="voice-debug">
+          <summary>Voice debug (?debug=1)</summary>
+          <dl>
+            <dt>Last interim</dt><dd>{voiceFlow.lastInterimTranscript || '—'}</dd>
+            <dt>Last final</dt><dd>{voiceFlow.lastFinalTranscript || '—'}</dd>
+            <dt>Parsed intent</dt><dd>{voiceFlow.lastParsedIntent || '—'}</dd>
+            <dt>Needs clarification</dt><dd>{String(voiceFlow.lastNeedsClarification ?? '—')}</dd>
+            <dt>Flow state</dt><dd>{voiceFlow.flowState}</dd>
+            <dt>Listen context</dt><dd>{voiceFlow.listenContext}</dd>
+            <dt>Speaking</dt><dd>{String(voiceFlow.isSpeaking)}</dd>
+            <dt>Last speech error</dt><dd>{voiceFlow.lastSpeechErrorCode || '—'}</dd>
+          </dl>
+        </details>
+      )}
 
       {!persistent && (
         <div className="notice-banner notice-amber no-print" role="status">

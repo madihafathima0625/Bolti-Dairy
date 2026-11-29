@@ -41,6 +41,8 @@ const VISIBLE_WARNINGS = new Set([
 const MAX_SILENCE_RETRIES = 2;
 const SESSION_SILENCE_MS = 20000;
 const SPEECH_RECOGNITION_ECHO_DELAY_MS = 400;
+const NO_VOICE_RETRY_DELAY_MS = 500;
+const END_RESTART_DELAY_MS = 0;
 
 /**
  * Returns local calendar date string 'YYYY-MM-DD'.
@@ -123,6 +125,10 @@ function getHistoryCount(text) {
   if (/^(?:आखिरी|आख़िरी)\s+तीन\s+एंट्री\s+बताओ$/i.test(norm)) return 3;
   if (/^(?:आखिरी|आख़िरी)\s+एंट्री\s+बताओ$/i.test(norm)) return 1;
   return 0;
+}
+
+function isHistoryDeleteCommand(text) {
+  return /^(?:(?:आखिरी|आख़िरी)\s+)?(?:एंट्री\s+)?हटाओ$/i.test(normalize(text));
 }
 
 /**
@@ -253,7 +259,9 @@ export function createVoiceFlowController(deps = {}) {
   const storageApi = deps.storage || { loadEntries, saveEntries, isPersistent };
   const getToday = deps.getToday || (() => getLocalTodayStr());
   const autoListen = deps.autoListen !== undefined ? deps.autoListen : true;
-  const noVoiceDelayMs = deps.noVoiceDelayMs !== undefined ? deps.noVoiceDelayMs : 500;
+  const noVoiceDelayMs = deps.noVoiceDelayMs !== undefined
+    ? deps.noVoiceDelayMs
+    : NO_VOICE_RETRY_DELAY_MS;
   const echoDelayMs = deps.echoDelayMs !== undefined
     ? deps.echoDelayMs
     : SPEECH_RECOGNITION_ECHO_DELAY_MS;
@@ -283,6 +291,11 @@ export function createVoiceFlowController(deps = {}) {
     showTypedFallback: !speechSupported,
     interimText: '',
     lastTranscript: '',
+    lastInterimTranscript: '',
+    lastFinalTranscript: '',
+    lastParsedIntent: null,
+    lastNeedsClarification: null,
+    lastSpeechErrorCode: null,
     draft: null,
     warnings: [],
     clarification: null,
@@ -392,7 +405,6 @@ export function createVoiceFlowController(deps = {}) {
     const res = await speechOut.speak(text, { lang: 'hi-IN' });
 
     if (myEpoch !== epoch) {
-      setState({ isSpeaking: false });
       return res;
     }
 
@@ -452,6 +464,7 @@ export function createVoiceFlowController(deps = {}) {
       setState({
         flowState: 'error',
         errorCode: 'unsupported',
+        lastSpeechErrorCode: 'unsupported',
         errorText: t('error_unsupported'),
         showTypedFallback: true,
       });
@@ -476,15 +489,17 @@ export function createVoiceFlowController(deps = {}) {
       onInterim: (text) => {
         if (myEpoch !== epoch) return;
         if (text) resetSessionSilenceTimer();
-        setState({ interimText: text });
+        setState({ interimText: text, lastInterimTranscript: text });
       },
       onFinal: (text) => {
-        if (myEpoch !== epoch) return;
+        if (myEpoch !== epoch || gotFinal) return;
         gotFinal = true;
+        setState({ lastFinalTranscript: text });
         return handleTranscript(text);
       },
       onError: async (code) => {
         if (myEpoch !== epoch) return;
+        setState({ lastSpeechErrorCode: code });
 
         // Immediately exit 'listening' before any speech or error handling
         const fallbackState =
@@ -572,7 +587,7 @@ export function createVoiceFlowController(deps = {}) {
             if (myEpoch === epoch && state.sessionActive && !state.isSpeaking && state.flowState !== 'listening') {
               startListening({ context });
             }
-          }, 0);
+          }, END_RESTART_DELAY_MS);
           return;
         }
         if (!gotFinal && state.flowState === 'listening' && !state.isSpeaking) {
@@ -698,7 +713,7 @@ export function createVoiceFlowController(deps = {}) {
         return;
       }
 
-      if (/(?:^|\s)हटाओ(?:\s|$)/i.test(normalize(text))) {
+      if (isHistoryDeleteCommand(text)) {
         await speakAndMaybeListen(t('history_voice_delete_screen'), {
           listenAfter: true,
           context: 'utterance',
@@ -899,6 +914,10 @@ export function createVoiceFlowController(deps = {}) {
 
     const todayStr = getToday();
     const parsed = parseUtterance(text, { today: todayStr });
+    setState({
+      lastParsedIntent: parsed.intent || null,
+      lastNeedsClarification: parsed.needsClarification || false,
+    });
 
     // Query intents: answer from ledger, ignore all date warnings, no confirmation needed
     if (parsed.intent && parsed.intent.startsWith('query_')) {

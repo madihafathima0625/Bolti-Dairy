@@ -6,6 +6,7 @@
  */
 
 const SAFETY_TIMEOUT_MS = 12000;
+const VOICES_CHANGED_TIMEOUT_MS = 300;
 
 function getSynthesis() {
   if (typeof window === 'undefined' || !window.speechSynthesis) {
@@ -82,7 +83,7 @@ function ensureVoicesLoaded(synth) {
     if (typeof synth.addEventListener === 'function') {
       synth.addEventListener('voiceschanged', onVoicesChanged);
     }
-    setTimeout(finish, 300);
+    setTimeout(finish, VOICES_CHANGED_TIMEOUT_MS);
   });
 }
 
@@ -137,6 +138,7 @@ export async function speak(text, { lang = 'hi-IN' } = {}) {
 
     const timer = setTimeout(() => {
       finish({ spoken: true, reason: 'timeout' });
+      cancel();
     }, SAFETY_TIMEOUT_MS);
 
     try {
