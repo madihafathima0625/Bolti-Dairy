@@ -1,63 +1,273 @@
 # बोलती डायरी (Bolti Diary)
 
-> **Your Work. Your Wages. Your Voice.**
+> **Your Work. Your Wages. Your Voice.**  
 > *आपका काम • आपकी कमाई • आपकी आवाज़*
 
-A voice-first wage diary for daily-wage and migrant workers in India. The worker speaks in Hindi to record workdays, wages, advances and payments. The app reads the entry back, asks for confirmation, and saves it on the device. No contractor or employer account is needed.
+**Bolti Diary** is a voice-first wage diary designed for daily-wage and migrant workers in India. It helps workers record their workdays, earnings, payments, and advances by speaking naturally in Hindi.
 
-Built for the Scaler x Wispr Flow hackathon, Round 2. Theme: Everyday Access for All.
+Instead of depending on paper records or complicated forms, workers can speak an entry, hear it read back, confirm it, and save it.
 
-Live demo: [PASTE VERCEL LINK] | Demo video: [PASTE YOUTUBE LINK]
+---
 
-## What it does
+## 🔗 Project Links
 
-- Speak a work entry, e.g. "Aaj Sharma ji ke site pe kaam kiya, 350 rupaye". The app repeats it and asks whether to save. Say "haan" to save.
-- Record payments and advances by voice.
-- Ask "mere kitne paise baaki hain" to hear the pending balance.
-- Never saves a wage amount silently. Unclear speech is confirmed or repeated.
-- Home screen with three money tiles (earned, received, pending), each with a speaker button.
-- History with filters, two-step delete, and backup export/import.
-- Printable wage statement (print/PDF) with a short disclaimer.
+- **Live Demo:** https://bolti-dairy.vercel.app/
+- **Demo Video:** https://youtu.be/J4sWnMoo71Y
+- **GitHub Repository:** https://github.com/madihafathima0625/Bolti-Dairy
 
-Accounting: earned = sum of work entries; received = payments + advances; pending = earned - received (negative means an advance is still outstanding).
+---
 
-## Run with Docker Compose
+## 🎯 The Problem
 
-Requires Docker Desktop (or Docker Engine with Compose).
+Millions of daily-wage workers depend on informal records to track their earnings and payments.
 
-    docker compose up --build
+They may face challenges such as:
 
-Then open http://localhost:3000
+- Forgetting how many days they have worked.
+- Losing track of wages earned and payments received.
+- Difficulty maintaining written records.
+- Not knowing how much money is still pending.
+- Language and digital-literacy barriers when using traditional apps.
 
-- No `.env` file and no API keys are needed. `.env.example` is only a placeholder.
-- The first build takes a couple of minutes because base images are downloaded.
-- Stop with Ctrl+C, then run `docker compose down`.
-- Tested with Docker Desktop on Windows.
+Bolti Diary addresses these problems through a simple, Hindi-first, voice-based experience.
 
-## Run locally without Docker
+## 💡 The Solution
 
-    npm install
-    npm run dev
+Bolti Diary lets workers maintain their own wage records using voice or text.
 
-Open the URL shown in the terminal.
+A worker can say what they worked, how much they earned, or how much money they received. The app interprets the entry, reads it back, asks for confirmation, and saves it after confirmation.
 
-## Tests and build
+Workers can also ask questions about their records, such as:
 
-    npm test -- --run
-    npm run build
+- How much have I earned?
+- How much money have I received?
+- How much is still pending?
+- How many days have I worked?
 
-## Tech stack
+The goal is simple: give workers an accessible way to keep track of their own work and wages.
 
-React, Vite, plain CSS, browser SpeechRecognition (hi-IN), browser speechSynthesis, localStorage, Vitest, nginx (in Docker). No backend, no paid API, no LLM.
+---
 
-## Honest limitations
+## ✨ Key Features
 
-- Records are **self-reported**. They are not verified proof of work, not a legal document, and do not guarantee payment.
-- Speech recognition uses the browser's own service. It may send audio to the browser vendor's cloud and may need internet. Voice is not private or offline.
-- Data is stored **unencrypted on one device** (localStorage). Clearing site data erases it. Use the backup export. There is no app lock or PIN yet.
-- Hindi only. Tested on Chrome on Android. Other browsers are untested and may not support speech recognition.
-- Voice commands are fully driven on the Home screen. History and Statement are mostly tap-driven, and read-aloud on Statement is basic.
+### 1. Voice-First Hindi Entries
+- Record work, payment, and advance entries using Hindi speech.
+- Uses browser speech recognition with the `hi-IN` language setting.
+- Provides a typed-entry alternative.
 
-## Roadmap (not built yet)
+### 2. Read-Back and Confirmation
+- Reads interpreted entries back to the worker.
+- Requests confirmation before saving.
+- Asks for clarification when the spoken instruction is unclear or contains ambiguous amounts.
 
-Kannada and English, optional app lock and encryption, cloud backup, voice control on all screens, offline/PWA support.
+### 3. Wage Tracking
+- Tracks total earnings, payments received, advances, and pending balances.
+- Provides a summary of workdays and financial records.
+
+### 4. Voice Queries
+Workers can ask questions about their recorded information and receive spoken responses.
+
+### 5. History Management
+- View saved records.
+- Filter and review entries.
+- Edit or delete records with confirmation.
+- Export and restore records using JSON backup files.
+
+### 6. Wage Statement
+- View wage summaries.
+- Filter statement records.
+- Use the browser's print functionality.
+- Share using the device or browser's native sharing options.
+
+### 7. Worker-Controlled Records
+Records belong to the worker using the device. The application does not require an employer account.
+
+---
+
+## 🧮 Wage Calculation
+
+Bolti Diary uses transparent calculations:
+
+| Metric | Calculation |
+|---|---|
+| Total Earned | Sum of recorded work earnings |
+| Total Received | Sum of payments and advances |
+| Pending Balance | Total Earned − Total Received |
+| Days Worked | Count of recorded workdays |
+
+These calculations are intended to help workers understand their recorded wage information. The app does not guarantee payment or act as legal proof of employment or wages.
+
+---
+
+## 🛠️ Technology Stack
+
+| Component | Technology |
+|---|---|
+| Frontend | React 18 |
+| Build Tool | Vite |
+| Language | JavaScript |
+| UI | JSX and plain CSS |
+| Speech Recognition | Browser Web Speech API |
+| Speech Output | Browser Speech Synthesis API |
+| Language | Hindi (`hi-IN`) |
+| Local Storage | Browser localStorage |
+| Testing | Vitest |
+| Containerization | Docker and Docker Compose |
+| Web Server | Nginx |
+
+### Architecture
+
+Bolti Diary currently operates as a client-side application.
+
+- Hindi speech is processed through the browser's speech recognition capability.
+- A local rule-based parser interprets supported commands.
+- Wage calculations are performed in the application.
+- Records are stored in browser localStorage.
+
+**No backend server, external LLM, or paid AI API is required for the current prototype.**
+
+---
+
+## 🚀 Run Locally
+
+### Prerequisites
+
+- Node.js and npm
+- Git
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/madihafathima0625/Bolti-Dairy.git
+cd Bolti-Dairy
+```
+
+### 2. Install dependencies
+
+```bash
+npm install
+```
+
+### 3. Start the development server
+
+```bash
+npm run dev
+```
+
+Open the local URL displayed in your terminal.
+
+---
+
+## 🐳 Run with Docker Compose
+
+Docker Compose is the recommended way to start the containerized application.
+
+### Prerequisites
+
+- Docker Desktop or Docker Engine
+- Docker Compose
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/madihafathima0625/Bolti-Dairy.git
+cd Bolti-Dairy
+```
+
+### 2. Build and start the application
+
+```bash
+docker compose up --build
+```
+
+### 3. Open the application
+
+Visit:
+
+```text
+http://localhost:3000
+```
+
+### 4. Stop the application
+
+```bash
+docker compose down
+```
+
+**Docker verification:** The project was successfully built and launched using Docker Compose from a fresh GitHub clone on Windows with Docker Desktop.
+
+---
+
+## 🔐 Environment Configuration
+
+The current prototype does not require external API keys or a backend environment configuration.
+
+An `.env.example` file is included as a placeholder for future configuration.
+
+No real secrets or API credentials are required to run the current application.
+
+---
+
+## 🧪 Testing
+
+The project includes automated tests using Vitest.
+
+Run the test suite:
+
+```bash
+npm test -- --run
+```
+
+Run the production build:
+
+```bash
+npm run build
+```
+
+Testing was completed by the project owner, and the reported tests passed. Docker Compose was also tested using a fresh repository clone.
+
+---
+
+## ⚠️ Current Limitations
+
+Bolti Diary is a working prototype. The following limitations are acknowledged:
+
+- Hindi is currently the supported language.
+- Speech recognition depends on browser support and may require an internet connection.
+- Browser speech recognition may process audio through the browser vendor's service.
+- Voice recognition accuracy may vary depending on pronunciation, background noise, and device.
+- Records are stored locally in the browser and are not encrypted.
+- Clearing browser data may remove locally stored records.
+- There is currently no cloud backup, account-based synchronization, or app lock.
+- Voice interaction is primarily designed around the Home screen.
+- Sharing uses the device or browser's native share options; it is not a dedicated WhatsApp integration.
+- Printing uses the browser's print dialog rather than a dedicated PDF-generation service.
+- The prototype has not been validated through large-scale real-world worker testing.
+
+**Privacy note:** Users should use a trusted device and avoid entering sensitive information they do not want stored locally.
+
+---
+
+## 🔮 Future Improvements
+
+Planned areas for future development include:
+
+- Additional Indian languages, including Kannada and English.
+- Stronger local data protection and app lock.
+- Secure cloud backup and synchronization.
+- Expanded voice navigation across the application.
+- Offline support and Progressive Web App capabilities.
+- A dedicated Android application.
+- Further usability testing with daily-wage and migrant workers.
+
+---
+
+## 🌍 Vision
+
+We believe every worker deserves a simple way to understand and manage their earnings.
+
+Bolti Diary aims to make wage tracking more accessible through voice, language, and worker-controlled records.
+
+**Your Work. Your Wages. Your Voice.**
+
+*बोलिए, दर्ज कीजिए, और अपनी कमाई का हिसाब रखिए।*
