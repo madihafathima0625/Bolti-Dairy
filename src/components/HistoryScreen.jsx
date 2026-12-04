@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { sortedByDateDesc } from '../lib/ledger';
 import { exportJson, importJson } from '../lib/storage';
 import { parseConfirmation } from '../lib/parser';
+import { siteKey, sitesMatch } from '../lib/siteMatch';
 import * as speechInput from '../lib/speechInput';
 import * as speechOutput from '../lib/speechOutput';
 import { EditEntryForm } from './EditEntryForm';
@@ -82,9 +83,12 @@ export const HistoryScreen = ({
 
   const sites = useMemo(() => {
     const map = new Map();
-    entries.forEach((entry) => {
+    sortedByDateDesc(entries).forEach((entry) => {
       const site = (entry.site || '').trim();
-      if (site) map.set(site.toLowerCase(), site);
+      if (!site) return;
+      const key = siteKey(site);
+      const bucket = key.length >= 2 ? key : site.toLowerCase();
+      if (!map.has(bucket)) map.set(bucket, site);
     });
     return Array.from(map.values());
   }, [entries]);
@@ -99,10 +103,7 @@ export const HistoryScreen = ({
 
     return sortedByDateDesc(entries).filter((entry) => {
       if (effectiveType !== 'all' && entry.type !== effectiveType) return false;
-      if (
-        effectiveSite &&
-        (entry.site || '').trim().toLowerCase() !== effectiveSite.trim().toLowerCase()
-      ) return false;
+      if (effectiveSite && !sitesMatch(entry.site, effectiveSite)) return false;
       if (effectivePeriod === 'today') return entry.date === todayStr;
       if (effectivePeriod === 'week') {
         const diff = (new Date(`${todayStr}T00:00:00Z`) - new Date(`${entry.date}T00:00:00Z`)) / 86400000;

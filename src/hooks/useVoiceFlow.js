@@ -30,6 +30,7 @@ import {
   sortedByDateDesc,
 } from '../lib/ledger';
 import { loadEntries, saveEntries, isPersistent } from '../lib/storage';
+import { sitesMatch, resolveCanonicalSite } from '../lib/siteMatch';
 import * as speechInput from '../lib/speechInput';
 import * as speechOutput from '../lib/speechOutput';
 import { t } from '../i18n';
@@ -238,10 +239,7 @@ export function buildQueryAnswer(intent, entries, site) {
     intent === 'query_days';
 
   if (cleanSite && isKnownQuery) {
-    const targetSite = cleanSite.toLowerCase();
-    const matchedEntry = list.find(
-      (entry) => (entry?.site || '').trim().toLowerCase() === targetSite
-    );
+    const matchedEntry = list.find((entry) => sitesMatch(entry?.site, cleanSite));
 
     if (!matchedEntry) {
       return t('query_site_not_found', { site: cleanSite });
@@ -1115,7 +1113,7 @@ export function createVoiceFlowController(deps = {}) {
               type: followIntent,
               amount: resolvedAmount,
               date: prev.date,
-              site: prev.site || '',
+              site: resolveCanonicalSite(prev.site, state.entries),
               note: '',
               ...(prev.hours !== null && prev.hours !== undefined ? { hours: prev.hours } : {}),
               transcript: prev.transcript,
@@ -1139,7 +1137,7 @@ export function createVoiceFlowController(deps = {}) {
             type: prev.intent,
             amount: resolvedAmount,
             date: prev.date,
-            site: prev.site || '',
+            site: resolveCanonicalSite(prev.site, state.entries),
             note: '',
             ...(prev.hours !== null && prev.hours !== undefined ? { hours: prev.hours } : {}),
             transcript: prev.transcript,
@@ -1232,7 +1230,7 @@ export function createVoiceFlowController(deps = {}) {
       type: parsed.intent,
       amount: parsed.amount,
       date: parsed.date,
-      site: parsed.site || '',
+      site: resolveCanonicalSite(parsed.site, state.entries),
       note: '',
       ...(parsed.hours !== null && parsed.hours !== undefined ? { hours: parsed.hours } : {}),
       transcript: parsed.transcript,
@@ -1301,7 +1299,7 @@ export function createVoiceFlowController(deps = {}) {
       type: nextIntent,
       amount: nextAmount,
       date: prev.date,
-      site: prev.site || '',
+      site: resolveCanonicalSite(prev.site, state.entries),
       note: '',
       ...(prev.hours !== null && prev.hours !== undefined ? { hours: prev.hours } : {}),
       transcript: prev.transcript,

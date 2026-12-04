@@ -354,6 +354,25 @@ describe('Bolti Diary - Ledger Module', () => {
       expect(totalPayments(entries, hospitalFilter)).toBe(0);
       expect(pending(entries, hospitalFilter)).toBe(400);
     });
+
+    it('combines Devanagari, Latin, and honorific variants of one contractor and excludes others', () => {
+      const entries = [
+        createEntry({ type: 'work', amount: 1000, date: '2026-11-25', site: 'Sharma ji' }).entry,
+        createEntry({ type: 'work', amount: 500, date: '2026-11-26', site: 'शर्मा जी' }).entry,
+        createEntry({ type: 'payment', amount: 400, date: '2026-11-27', site: 'Sharma' }).entry,
+        createEntry({ type: 'advance', amount: 100, date: '2026-11-27', site: 'sharma jee' }).entry,
+        createEntry({ type: 'work', amount: 700, date: '2026-11-28', site: 'Verma ji' }).entry,
+        createEntry({ type: 'payment', amount: 200, date: '2026-11-28', site: 'वर्मा जी' }).entry,
+      ];
+
+      expect(totalEarned(entries, { site: 'शर्मा जी' })).toBe(1500);
+      expect(totalReceived(entries, { site: 'शर्मा जी' })).toBe(500);
+      expect(pending(entries, { site: 'शर्मा जी' })).toBe(1000);
+
+      expect(totalEarned(entries, { site: 'Verma ji' })).toBe(700);
+      expect(totalReceived(entries, { site: 'Verma ji' })).toBe(200);
+      expect(pending(entries, { site: 'Verma ji' })).toBe(500);
+    });
   });
 
   describe('Immutability and Sorting', () => {

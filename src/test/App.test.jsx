@@ -361,4 +361,46 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
       delete window.SpeechRecognition;
     }
   });
+
+  it('History site filter finds Devanagari and Latin variants of the same contractor', () => {
+    saveEntries([
+      {
+        id: 'e1',
+        type: 'work',
+        amount: 600,
+        date: '2026-11-27',
+        site: 'Sharma ji',
+        note: '',
+        createdAt: '2026-11-27T10:00:00.000Z',
+      },
+      {
+        id: 'e2',
+        type: 'payment',
+        amount: 200,
+        date: '2026-11-28',
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: '2026-11-28T10:00:00.000Z',
+      },
+      {
+        id: 'e3',
+        type: 'work',
+        amount: 500,
+        date: '2026-11-28',
+        site: 'Verma ji',
+        note: '',
+        createdAt: '2026-11-28T11:00:00.000Z',
+      },
+    ]);
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'काम का इतिहास' }));
+
+    const siteSelect = screen.getByRole('combobox', { name: 'साइट / ठेकेदार' });
+    fireEvent.change(siteSelect, { target: { value: 'शर्मा जी' } });
+
+    expect(screen.getByTestId('history-row-e1')).toBeInTheDocument();
+    expect(screen.getByTestId('history-row-e2')).toBeInTheDocument();
+    expect(screen.queryByTestId('history-row-e3')).not.toBeInTheDocument();
+  });
 });

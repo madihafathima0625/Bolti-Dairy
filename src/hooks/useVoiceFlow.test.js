@@ -1180,3 +1180,71 @@ describe('useVoiceFlow — Payment Direction Guard (Milestone 3.1)', () => {
     );
   });
 });
+
+describe('useVoiceFlow — Contractor Name Matching (Milestone 5)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    clearMemoryStore();
+  });
+
+  function setupMatching(seedEntries) {
+    saveEntries(seedEntries);
+    const speechIn = makeMockSpeechInput({ supported: true });
+    const speechOut = makeMockSpeechOutput();
+    const ctrl = createVoiceFlowController({
+      speechInput: speechIn,
+      speechOutput: speechOut,
+      storage: { loadEntries, saveEntries, isPersistent },
+      getToday: () => '2026-11-28',
+      autoListen: false,
+      noVoiceDelayMs: 0,
+      echoDelayMs: 0,
+    });
+    createdControllers.push(ctrl);
+    return { ctrl, speechIn, speechOut };
+  }
+
+  it('answers "शर्मा जी का कितना बाकी है" using entries stored under "Sharma ji" and says stored name', async () => {
+    const { ctrl, speechOut } = setupMatching([
+      createEntry({ type: 'work', amount: 1000, date: '2026-11-26', site: 'Sharma ji' }).entry,
+      createEntry({ type: 'payment', amount: 400, date: '2026-11-27', site: 'Sharma ji' }).entry,
+      createEntry({ type: 'work', amount: 500, date: '2026-11-28', site: 'Verma ji' }).entry,
+    ]);
+
+    await ctrl.handleTranscript('शर्मा जी का कितना बाकी है');
+    expect(ctrl.getState().flowState).toBe('answering');
+    expect(ctrl.getState().answerText).toContain('Sharma ji');
+    expect(ctrl.getState().answerText).toContain('₹600');
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      expect.stringContaining('Sharma ji'),
+      { lang: 'hi-IN' }
+    );
+  });
+
+  it('still returns no-records for an unknown contractor without falling back to overall totals', async () => {
+    const { ctrl } = setupMatching([
+      createEntry({ type: 'work', amount: 1000, date: '2026-11-26', site: 'Sharma ji' }).entry,
+    ]);
+
+    await ctrl.handleTranscript('गुप्ता जी का कितना बाकी है');
+    expect(ctrl.getState().answerText).toContain('गुप्ता जी');
+    expect(ctrl.getState().answerText).toContain('कोई हिसाब दर्ज नहीं');
+    expect(ctrl.getState().answerText).not.toContain('1000');
+  });
+
+  it('normalizes draft site to existing stored spelling "Sharma ji" when spoken as "शर्मा जी"', async () => {
+    const { ctrl } = setupMatching([
+      createEntry({ type: 'work', amount: 1000, date: '2026-11-26', site: 'Sharma ji' }).entry,
+    ]);
+
+    await ctrl.handleTranscript('आज शर्मा जी के साइट पे काम किया, 400 रुपये');
+    expect(ctrl.getState().flowState).toBe('confirming');
+    expect(ctrl.getState().draft.site).toBe('Sharma ji');
+
+    await ctrl.confirmDraft();
+    const saved = loadEntries();
+    expect(saved).toHaveLength(2);
+    expect(saved[0].site).toBe('Sharma ji');
+    expect(saved[1].site).toBe('Sharma ji');
+  });
+});

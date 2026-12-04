@@ -17,6 +17,8 @@
  * }
  */
 
+import { sitesMatch } from './siteMatch';
+
 export const ENTRY_TYPES = Object.freeze(['work', 'payment', 'advance']);
 
 /**
@@ -221,7 +223,7 @@ export function removeEntry(entries = [], id) {
 
 /**
  * Internal helper to match an entry against optional filters.
- * Filter supports case-insensitive, trimmed site matching.
+ * Filter supports phonetic/script/honorific contractor matching via sitesMatch.
  *
  * @param {object} entry
  * @param {{ site?: string }} [filter]
@@ -229,10 +231,9 @@ export function removeEntry(entries = [], id) {
  */
 function matchesFilter(entry, filter) {
   if (!filter || filter.site === undefined || filter.site === null) return true;
-  const targetSite = String(filter.site).trim().toLowerCase();
+  const targetSite = String(filter.site).trim();
   if (!targetSite) return true;
-  const entrySite = (entry.site || '').trim().toLowerCase();
-  return entrySite === targetSite;
+  return sitesMatch(entry.site, targetSite);
 }
 
 /**

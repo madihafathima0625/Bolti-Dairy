@@ -7,6 +7,7 @@ import {
   pendingStatus,
   sortedByDateDesc,
 } from '../lib/ledger';
+import { siteKey, sitesMatch } from '../lib/siteMatch';
 import { t } from '../i18n';
 import { FinancialSummary } from './FinancialSummary';
 import * as speechOutput from '../lib/speechOutput';
@@ -43,12 +44,13 @@ export const StatementScreen = ({
 
   const sites = useMemo(() => {
     const map = new Map();
-    for (const item of entries) {
+    for (const item of sortedByDateDesc(entries)) {
       const raw = (item.site || '').trim();
       if (!raw) continue;
-      const key = raw.toLowerCase();
-      if (!map.has(key)) {
-        map.set(key, raw);
+      const key = siteKey(raw);
+      const bucket = key.length >= 2 ? key : raw.toLowerCase();
+      if (!map.has(bucket)) {
+        map.set(bucket, raw);
       }
     }
     return Array.from(map.values());
@@ -75,7 +77,7 @@ export const StatementScreen = ({
   }, [entries, selectedPeriod]);
 
   const periodAndSiteFilter = (item) =>
-    (!selectedSite || (item.site || '').trim().toLowerCase() === selectedSite.trim().toLowerCase());
+    (!selectedSite || sitesMatch(item.site, selectedSite));
   const displayedEntries = periodFilteredRows.filter(periodAndSiteFilter);
   const earned = totalEarned(displayedEntries);
   const payments = totalPayments(displayedEntries);
