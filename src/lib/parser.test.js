@@ -516,5 +516,38 @@ describe('Bolti Diary - Hindi Utterance Parser Module', () => {
       expect(res.amount).toBeNull();
       expect(res.needsClarification).toBe('intent_unclear');
     });
+
+    it.each([
+      'मैंने 200 दिए',
+      'main ne 200 diye',
+      'maine 200 diye',
+      'I gave 200',
+    ])('flags first-person giver phrase "%s" with direction_unclear and no saveable draft', (text) => {
+      const res = parseUtterance(text, { today: FIXED_TODAY });
+      expect(res.intent).toBe('unknown');
+      expect(res.amount).toBeNull();
+      expect(res.needsClarification).toBe('direction_unclear');
+    });
+
+    it.each([
+      ['ठेकेदार ने 200 दिए', 200],
+      ['शर्मा जी ने 300 दिए', 300],
+      ['sharma ji ne 200 diye', 200],
+      ['owner ne 200 diye', 200],
+      ['मुझे 200 दिए', 200],
+      ['mujhe 200 diye', 200],
+    ])('keeps third-party or received-by-me payment "%s" as payment (%i)', (text, expectedAmount) => {
+      const res = parseUtterance(text, { today: FIXED_TODAY });
+      expect(res.intent).toBe('payment');
+      expect(res.amount).toBe(expectedAmount);
+      expect(res.needsClarification).toBe(false);
+    });
+
+    it('keeps "मुझे मिले" as payment intent needing amount clarification', () => {
+      const res = parseUtterance('मुझे मिले', { today: FIXED_TODAY });
+      expect(res.intent).toBe('payment');
+      expect(res.amount).toBeNull();
+      expect(res.needsClarification).toBe('amount_missing');
+    });
   });
 });

@@ -823,6 +823,10 @@ export function parseUtterance(text, options = {}) {
   // 3. INTENT DETECTION (work, payment, advance)
   // ----------------------------------------------------
   const hasNegatedAction = /(?:^|\s)(?:काम\s+नहीं\s+किया|कााम\s+नहीं\s+किया|काम\s+नही\s+किया|नहीं\s+मिले|नही\s+मिले|नहीं\s+मिला|नही\s+मिला|didn\s+t\s+(?:get\s+paid|work)|did\s+not\s+(?:get\s+paid|work)|not\s+(?:paid|received)|nahi\s+mila|nahi\s+mile|kaam\s+nahi\s+kiya)(?=\s|$)/i.test(norm);
+  const hasFirstPersonGiver =
+    /(?:^|\s)(?:मैंने|मैने|मैं\s+ने|हमने|हम\s+ने)(?:\s+(?!ने(?:\s|$))\S+)*\s+(?:दिए|दिया|दी|दे\s+दिए|दे\s+दिया|लौटाए|लौटाया|वापस\s+दिए|वापस\s+किए)(?=\s|$)/i.test(norm) ||
+    /(?:^|\s)(?:maine|main\s+ne|mai\s+ne|hamne|humne|hum\s+ne)(?:\s+(?!ne(?:\s|$))\S+)*\s+(?:diye|diya|di|de\s+diye|de\s+diya|wapas\s+diye|wapas\s+kiye)(?=\s|$)/i.test(norm) ||
+    /(?:^|\s)i\s+(?:gave|paid|have\s+given|have\s+paid)(?=\s|$)/i.test(norm);
   const hasAdvanceCue = /(?:^|\s)(एडवांस|एडवान्स|अग्रिम|पेशगी|उधार|advance|udhaar|udhar)(?=\s|$)/i.test(norm);
   const hasWorkCue = /(?:^|\s)(काम किया|काम के|काम का|काम की|काम पर गया|काम पर गई|काम पे गया|काम पे गई|काम करा|काम हुआ|दिहाडी|दिहाड़ी|दिहाड़ी|मजदूरी|मज़दूरी|हाजिरी|कमाई|kaam kiya|kam kiya|kaam ke|kaam ka|kaam ki|dihaadi|dihadi|mazdoori|majdoori|work|worked)(?=\s|$)/i.test(norm);
   const hasPaymentCue = /(?:^|\s)(मिले|मिला|मिली|दिए|दिया|दी|भुगतान|पैसे दिए|रुपये दिए|पेमेंट|payment|diya|diye|mila|mile|paid|received|got)(?=\s|$)/i.test(norm);
@@ -830,6 +834,9 @@ export function parseUtterance(text, options = {}) {
   if (hasNegatedAction) {
     intent = 'unknown';
     needsClarification = 'intent_unclear';
+  } else if (hasFirstPersonGiver) {
+    intent = 'unknown';
+    needsClarification = 'direction_unclear';
   } else if (hasAdvanceCue) {
     // Advance cue wins over payment cue
     intent = 'advance';

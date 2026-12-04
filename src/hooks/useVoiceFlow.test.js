@@ -1144,3 +1144,39 @@ describe('useVoiceFlow — Contractor-Specific Balance Queries (Milestone 2)', (
     expect(earnedAnswer).toContain('₹800');
   });
 });
+
+describe('useVoiceFlow — Payment Direction Guard (Milestone 3.1)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    clearMemoryStore();
+  });
+
+  it('puts "मैंने 200 दिए" into clarifying (direction_unclear) and saves nothing', async () => {
+    const speechIn = makeMockSpeechInput({ supported: true });
+    const speechOut = makeMockSpeechOutput();
+    const ctrl = createVoiceFlowController({
+      speechInput: speechIn,
+      speechOutput: speechOut,
+      storage: { loadEntries, saveEntries, isPersistent },
+      getToday: () => '2026-11-28',
+      autoListen: false,
+      noVoiceDelayMs: 0,
+      echoDelayMs: 0,
+    });
+    createdControllers.push(ctrl);
+
+    await ctrl.handleTranscript('मैंने 200 दिए');
+
+    const st = ctrl.getState();
+    expect(st.flowState).toBe('clarifying');
+    expect(st.clarification?.reason).toBe('direction_unclear');
+    expect(st.clarification?.message).toContain('मिले हैं या आपने किसी को दिए');
+    expect(st.draft).toBeNull();
+    expect(st.entries).toHaveLength(0);
+    expect(loadEntries()).toHaveLength(0);
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      st.clarification.message,
+      { lang: 'hi-IN' }
+    );
+  });
+});

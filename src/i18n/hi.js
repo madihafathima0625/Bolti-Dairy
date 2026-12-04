@@ -97,6 +97,7 @@ const hi = {
   clarify_amount_missing: 'कितने रुपये?',
   clarify_amount_multiple: 'कितने रुपये, एक बार बताइए',
   clarify_intent_ambiguous: 'कमाई हुई या पैसे मिले?',
+  clarify_direction_unclear: 'क्या आपको ये पैसे मिले हैं या आपने किसी को दिए हैं? इस डायरी में सिर्फ़ मिले पैसे दर्ज होते हैं।',
   clarify_intent_unclear: 'मैं समझा नहीं। कमाई, भुगतान या पेशगी — क्या दर्ज करें?',
   clarify_date_missing: 'तारीख़ समझ नहीं आई। आज या कल बताइए।',
   clarify_listen_again: 'फिर से बोलें',

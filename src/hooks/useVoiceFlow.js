@@ -1204,6 +1204,8 @@ export function createVoiceFlowController(deps = {}) {
           { kind: 'intent', label: t('clarify_btn_work'), intentType: 'work' },
           { kind: 'intent', label: t('clarify_btn_payment'), intentType: 'payment' },
         ];
+      } else if (reason === 'direction_unclear') {
+        message = t('clarify_direction_unclear');
       } else {
         message = t('clarify_intent_unclear');
       }
