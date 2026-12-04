@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createVoiceFlowController } from './useVoiceFlow';
-import { totalEarned, totalReceived, pending } from '../lib/ledger';
+import { createVoiceFlowController, buildQueryAnswer } from './useVoiceFlow';
+import { createEntry, totalEarned, totalReceived, pending } from '../lib/ledger';
 import { loadEntries, saveEntries, isPersistent, clearMemoryStore } from '../lib/storage';
 import { prepareForUserAction } from '../lib/userAction';
 
@@ -925,5 +925,222 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     expect(st.speakingText).toBe('नमस्ते, बोलिए');
     expect(st.flowState).toBe('listening');
     expect(speechIn.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps voice queries and subsequent saves consistent after updateEntryById, deleteEntryById, and replaceEntries', async () => {
+    const { ctrl, speechIn, speechOut } = setupPartner();
+
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('आज 500 रुपये काम किया');
+    await speechIn.triggerFinal('हाँ');
+    const firstId = ctrl.getState().entries[0].id;
+
+    // 1. Update entry through controller and verify query + subsequent confirmDraft
+    ctrl.updateEntryById(firstId, { amount: 800 });
+    await speechIn.triggerFinal('कितने पैसे बाकी हैं');
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      expect.stringContaining('₹800'),
+      { lang: 'hi-IN' }
+    );
+
+    await speechIn.triggerFinal('आज 200 रुपये मिले');
+    await speechIn.triggerFinal('हाँ');
+    expect(loadEntries().map((e) => e.amount)).toEqual([800, 200]);
+
+    // 2. Delete the first entry and verify subsequent confirmDraft does not resurrect it
+    ctrl.deleteEntryById(firstId);
+    await speechIn.triggerFinal('आज 300 रुपये काम किया');
+    await speechIn.triggerFinal('हाँ');
+    expect(loadEntries().find((e) => e.id === firstId)).toBeUndefined();
+    expect(loadEntries().map((e) => e.amount)).toEqual([200, 300]);
+
+    // 3. Replace entries (backup restore) and verify query + subsequent confirmDraft use restored state
+    ctrl.replaceEntries([
+      {
+        id: 'restored-1',
+        type: 'work',
+        amount: 1200,
+        date: '2026-11-25',
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: '2026-11-25T10:00:00.000Z',
+      },
+    ]);
+    await speechIn.triggerFinal('कितने पैसे बाकी हैं');
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      expect.stringContaining('₹1200'),
+      { lang: 'hi-IN' }
+    );
+
+    await speechIn.triggerFinal('आज 100 रुपये मिले');
+    await speechIn.triggerFinal('हाँ');
+    expect(loadEntries().map((e) => e.amount)).toEqual([1200, 100]);
+  });
+
+  it('persists partner voice delete and edit directly to storage and validates changes', async () => {
+    const { ctrl, speechIn } = setupPartner();
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('आज 350 रुपये काम किया');
+    await speechIn.triggerFinal('हाँ');
+
+    await speechIn.triggerFinal('वो 350 वाला बदल के 450 कर दो');
+    await speechIn.triggerFinal('हाँ');
+    expect(loadEntries()).toHaveLength(1);
+    expect(loadEntries()[0].amount).toBe(450);
+
+    await speechIn.triggerFinal('आखिरी एंट्री हटाओ');
+    await speechIn.triggerFinal('हाँ');
+    expect(loadEntries()).toHaveLength(0);
+  });
+});
+
+describe('useVoiceFlow — Contractor-Specific Balance Queries (Milestone 2)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    clearMemoryStore();
+  });
+
+  function setupWithEntries(seedEntries) {
+    saveEntries(seedEntries);
+    const speechIn = makeMockSpeechInput({ supported: true });
+    const speechOut = makeMockSpeechOutput();
+    const ctrl = createVoiceFlowController({
+      speechInput: speechIn,
+      speechOutput: speechOut,
+      storage: { loadEntries, saveEntries, isPersistent },
+      getToday: () => '2026-11-28',
+      autoListen: false,
+      noVoiceDelayMs: 0,
+      echoDelayMs: 0,
+    });
+    createdControllers.push(ctrl);
+    return { ctrl, speechIn, speechOut };
+  }
+
+  function makeTwoContractorEntries() {
+    return [
+      createEntry({ type: 'work', amount: 1000, date: '2026-11-26', site: 'Sharma ji' }).entry,
+      createEntry({ type: 'payment', amount: 400, date: '2026-11-27', site: 'Sharma ji' }).entry,
+      createEntry({ type: 'work', amount: 500, date: '2026-11-27', site: 'Verma ji' }).entry,
+      createEntry({ type: 'payment', amount: 500, date: '2026-11-28', site: 'Verma ji' }).entry,
+    ];
+  }
+
+  it('scopes pending balance queries per contractor and keeps overall queries combined', async () => {
+    const entries = [
+      ...makeTwoContractorEntries(),
+      createEntry({ type: 'work', amount: 300, date: '2026-11-28', site: 'Ramesh ji' }).entry,
+    ];
+    const { ctrl, speechOut } = setupWithEntries(entries);
+
+    // Sharma ji: 1000 - 400 = 600 (NOT combined 900)
+    await ctrl.handleTranscript('Sharma ji ka kitna baaki hai');
+    expect(ctrl.getState().flowState).toBe('answering');
+    expect(ctrl.getState().answerText).toContain('Sharma ji');
+    expect(ctrl.getState().answerText).toContain('₹600');
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      expect.stringContaining('₹600'),
+      { lang: 'hi-IN' }
+    );
+
+    // Verma ji: 500 - 500 = 0 (settled)
+    await ctrl.handleTranscript('Verma ji ka kitna baaki hai');
+    expect(ctrl.getState().answerText).toContain('Verma ji');
+    expect(ctrl.getState().answerText).toContain('हिसाब पूरा है');
+
+    // Overall query without site: 1800 - 900 = 900
+    await ctrl.handleTranscript('कितने पैसे बाकी हैं?');
+    expect(ctrl.getState().answerText).toContain('₹900');
+  });
+
+  it('scopes earned, received, and days queries by contractor', async () => {
+    const entries = [
+      createEntry({ type: 'work', amount: 1000, date: '2026-11-25', site: 'Sharma ji' }).entry,
+      createEntry({ type: 'work', amount: 400, date: '2026-11-26', site: 'Sharma ji' }).entry,
+      createEntry({ type: 'payment', amount: 600, date: '2026-11-26', site: 'Sharma ji' }).entry,
+      createEntry({ type: 'work', amount: 500, date: '2026-11-27', site: 'Verma ji' }).entry,
+      createEntry({ type: 'payment', amount: 500, date: '2026-11-28', site: 'Verma ji' }).entry,
+    ];
+    const { ctrl } = setupWithEntries(entries);
+
+    await ctrl.handleTranscript('Sharma ji ke yahan kitni kamai hui');
+    expect(ctrl.getState().answerText).toContain('Sharma ji');
+    expect(ctrl.getState().answerText).toContain('₹1400');
+
+    await ctrl.handleTranscript('Sharma ji ne kitne paise diye?');
+    expect(ctrl.getState().answerText).toContain('Sharma ji');
+    expect(ctrl.getState().answerText).toContain('₹600');
+
+    await ctrl.handleTranscript('Sharma ji ke yahan kitne din kaam kiya');
+    expect(ctrl.getState().answerText).toContain('Sharma ji');
+    expect(ctrl.getState().answerText).toContain('2 दिन');
+  });
+
+  it('returns no-records-for-contractor answer for unknown contractor and never falls back to overall total', async () => {
+    const { ctrl, speechOut } = setupWithEntries(makeTwoContractorEntries());
+
+    await ctrl.handleTranscript('Gupta ji ka kitna baaki hai');
+    const answer = ctrl.getState().answerText;
+    expect(answer).toContain('Gupta ji');
+    expect(answer).toContain('कोई हिसाब दर्ज नहीं');
+    expect(answer).not.toContain('600');
+    expect(answer).not.toContain('1500');
+    expect(speechOut.speak).toHaveBeenLastCalledWith(answer, { lang: 'hi-IN' });
+  });
+
+  it('reflects History edits and deletes (M1 updateEntryById/deleteEntryById) in site-scoped queries', async () => {
+    const entries = makeTwoContractorEntries();
+    const { ctrl } = setupWithEntries(entries);
+
+    // Edit Sharma ji work 1000 -> 1300 (pending becomes 1300 - 400 = 900)
+    ctrl.updateEntryById(entries[0].id, { amount: 1300 });
+    await ctrl.handleTranscript('how much does Sharma ji owe me');
+    expect(ctrl.getState().answerText).toContain('₹900');
+
+    // Delete Sharma ji payment 400 (pending becomes 1300)
+    ctrl.deleteEntryById(entries[1].id);
+    await ctrl.handleTranscript('Sharma ji ka kitna baaki hai');
+    expect(ctrl.getState().answerText).toContain('₹1300');
+
+    // Delete Sharma ji remaining entry -> now unknown/no records for Sharma ji
+    ctrl.deleteEntryById(entries[0].id);
+    await ctrl.handleTranscript('Sharma ji ka kitna baaki hai');
+    expect(ctrl.getState().answerText).toContain('कोई हिसाब दर्ज नहीं');
+    expect(ctrl.getState().answerText).not.toContain('500');
+  });
+
+  it('counts advances once in received and pending for site-scoped queries', async () => {
+    const entries = [
+      createEntry({ type: 'work', amount: 1000, date: '2026-11-26', site: 'Sharma ji' }).entry,
+      createEntry({ type: 'payment', amount: 300, date: '2026-11-27', site: 'Sharma ji' }).entry,
+      createEntry({ type: 'advance', amount: 200, date: '2026-11-28', site: 'Sharma ji' }).entry,
+      createEntry({ type: 'advance', amount: 500, date: '2026-11-28', site: 'Verma ji' }).entry,
+    ];
+    const { ctrl } = setupWithEntries(entries);
+
+    await ctrl.handleTranscript('Sharma ji ne kitne paise diye?');
+    expect(ctrl.getState().answerText).toContain('₹500');
+
+    await ctrl.handleTranscript('Sharma ji ka kitna baaki hai');
+    expect(ctrl.getState().answerText).toContain('₹500');
+
+    await ctrl.handleTranscript('Verma ji ka kitna baaki hai');
+    expect(ctrl.getState().answerText).toContain('₹500');
+    expect(ctrl.getState().answerText).toContain('एडवांस');
+  });
+
+  it('matches site names case-insensitively and ignores extra whitespace', () => {
+    const entries = [
+      createEntry({ type: 'work', amount: 800, date: '2026-11-26', site: '  Metro Station  ' }).entry,
+      createEntry({ type: 'payment', amount: 250, date: '2026-11-27', site: 'metro station' }).entry,
+      createEntry({ type: 'work', amount: 500, date: '2026-11-28', site: 'Other Site' }).entry,
+    ];
+
+    const pendingAnswer = buildQueryAnswer('query_pending', entries, '  mEtRo StAtIoN ');
+    expect(pendingAnswer).toContain('Metro Station');
+    expect(pendingAnswer).toContain('₹550');
+
+    const earnedAnswer = buildQueryAnswer('query_earned', entries, 'METRO STATION');
+    expect(earnedAnswer).toContain('₹800');
   });
 });

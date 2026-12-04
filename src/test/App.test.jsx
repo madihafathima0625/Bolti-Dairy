@@ -1,14 +1,21 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import App from '../App';
 import { ConfirmationCard } from '../components/ConfirmationCard';
 import * as speechOutput from '../lib/speechOutput';
 import * as speechInput from '../lib/speechInput';
+import {
+  clearMemoryStore,
+  exportJson,
+  loadEntries,
+  saveEntries,
+} from '../lib/storage';
 
 describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     window.localStorage.clear();
+    clearMemoryStore();
   });
 
   it('renders the header with app name, tagline and Hindi indicator', () => {
@@ -181,5 +188,177 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     expect(onEdit).toHaveBeenCalledTimes(1);
     fireEvent.click(cancelBtn);
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps voice queries and subsequent voice saves consistent after editing and deleting in History', async () => {
+    saveEntries([
+      {
+        id: 'e1',
+        type: 'work',
+        amount: 500,
+        date: '2026-11-28',
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: '2026-11-28T10:00:00.000Z',
+      },
+      {
+        id: 'e2',
+        type: 'payment',
+        amount: 200,
+        date: '2026-11-28',
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: '2026-11-28T11:00:00.000Z',
+      },
+    ]);
+
+    let handlers;
+    window.SpeechRecognition = vi.fn().mockImplementation(function () {
+      this.start = vi.fn();
+      this.abort = vi.fn();
+      this.stop = vi.fn();
+    });
+    vi.spyOn(speechInput, 'start').mockImplementation((opts) => {
+      handlers = opts;
+      return true;
+    });
+    const speakSpy = vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
+
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
+
+      // Switch to History, edit e1 (500 -> 800), and delete e2 (200)
+      fireEvent.click(screen.getByRole('button', { name: 'काम का इतिहास' }));
+      fireEvent.click(screen.getAllByRole('button', { name: 'बदलें' })[1]);
+      fireEvent.change(screen.getByLabelText(/राशि/i), { target: { value: '800' } });
+      fireEvent.click(screen.getByRole('button', { name: 'सेव करें' }));
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'हटाएँ' })[0]);
+      fireEvent.click(screen.getByRole('button', { name: 'हाँ, मिटाओ' }));
+
+      // Switch back to Home and query pending balance via quick-ask / voice path
+      fireEvent.click(screen.getByRole('button', { name: 'होम स्क्रीन' }));
+      fireEvent.click(screen.getByRole('button', { name: 'कितने पैसे बाकी हैं?' }));
+      await waitFor(() => {
+        expect(screen.getByTestId('answer-card')).toHaveTextContent('₹800');
+      });
+      expect(speakSpy).toHaveBeenCalledWith(
+        expect.stringContaining('₹800'),
+        { lang: 'hi-IN' }
+      );
+
+      // Now record a new payment by voice and confirm — must NOT revert e1 or resurrect e2
+      fireEvent.click(screen.getByRole('button', { name: 'साथी से बोलें' }));
+      await waitFor(() => expect(speechInput.start).toHaveBeenCalled());
+      await act(async () => {
+        await handlers.onFinal('आज 100 रुपये मिले');
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('confirmation-amount')).toHaveTextContent('₹100');
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'दर्ज करें' }));
+
+      await waitFor(() => {
+        expect(loadEntries()).toHaveLength(2);
+      });
+      const persisted = loadEntries();
+      expect(persisted.find((e) => e.id === 'e1')?.amount).toBe(800);
+      expect(persisted.find((e) => e.id === 'e2')).toBeUndefined();
+      expect(persisted.some((e) => e.type === 'payment' && e.amount === 100)).toBe(true);
+      expect(screen.getByTestId('tile-pending-amount')).toHaveTextContent('₹700');
+    } finally {
+      delete window.SpeechRecognition;
+    }
+  });
+
+  it('keeps voice queries and subsequent saves consistent after restoring a backup in History', async () => {
+    saveEntries([
+      {
+        id: 'old-1',
+        type: 'work',
+        amount: 300,
+        date: '2026-11-28',
+        site: 'रमेश',
+        note: '',
+        createdAt: '2026-11-28T10:00:00.000Z',
+      },
+    ]);
+
+    const restoredEntries = [
+      {
+        id: 'backup-1',
+        type: 'work',
+        amount: 1200,
+        date: '2026-11-25',
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: '2026-11-25T10:00:00.000Z',
+      },
+    ];
+
+    let handlers;
+    window.SpeechRecognition = vi.fn().mockImplementation(function () {
+      this.start = vi.fn();
+      this.abort = vi.fn();
+      this.stop = vi.fn();
+    });
+    vi.spyOn(speechInput, 'start').mockImplementation((opts) => {
+      handlers = opts;
+      return true;
+    });
+    vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
+    if (!globalThis.URL.createObjectURL) {
+      globalThis.URL.createObjectURL = vi.fn(() => 'blob:test');
+      globalThis.URL.revokeObjectURL = vi.fn();
+    }
+
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
+
+      // Switch to History and restore backup
+      fireEvent.click(screen.getByRole('button', { name: 'काम का इतिहास' }));
+      const backupFile = new File([exportJson(restoredEntries)], 'backup.json', {
+        type: 'application/json',
+      });
+      fireEvent.change(screen.getByTestId('backup-file-input'), {
+        target: { files: [backupFile] },
+      });
+      await waitFor(() =>
+        expect(screen.getByTestId('import-confirm-dialog')).toBeInTheDocument()
+      );
+      fireEvent.click(
+        screen.getAllByRole('button', { name: 'बैकअप डाउनलोड करें' }).at(-1)
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'हाँ, वापस लाएँ' }));
+
+      // Switch back to Home, verify query and subsequent voice save
+      fireEvent.click(screen.getByRole('button', { name: 'होम स्क्रीन' }));
+      fireEvent.click(screen.getByRole('button', { name: 'कितने पैसे बाकी हैं?' }));
+      await waitFor(() => {
+        expect(screen.getByTestId('answer-card')).toHaveTextContent('₹1200');
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'साथी से बोलें' }));
+      await waitFor(() => expect(speechInput.start).toHaveBeenCalled());
+      await act(async () => {
+        await handlers.onFinal('आज 200 रुपये मिले');
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('confirmation-amount')).toHaveTextContent('₹200');
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'दर्ज करें' }));
+
+      await waitFor(() => {
+        expect(loadEntries()).toHaveLength(2);
+      });
+      const persisted = loadEntries();
+      expect(persisted.find((e) => e.id === 'old-1')).toBeUndefined();
+      expect(persisted.find((e) => e.id === 'backup-1')?.amount).toBe(1200);
+      expect(screen.getByTestId('tile-pending-amount')).toHaveTextContent('₹1,000');
+    } finally {
+      delete window.SpeechRecognition;
+    }
   });
 });

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Header } from './components/Header';
 import { MicButton } from './components/MicButton';
 import { FinancialSummary } from './components/FinancialSummary';
@@ -22,10 +22,7 @@ import {
   totalReceived,
   pendingStatus,
   sortedByDateDesc,
-  updateEntry,
-  removeEntry,
 } from './lib/ledger';
-import { saveEntries } from './lib/storage';
 import { prepareForUserAction } from './lib/userAction';
 import { t } from './i18n';
 
@@ -68,27 +65,12 @@ export const App = () => {
       if (site !== undefined) setStatementSite(site);
       if (period !== undefined) setStatementPeriod(period);
     },
-    onUpdateEntry: (id, changes) => {
-      setEntries((current) => {
-        const next = updateEntry(current, id, changes);
-        saveEntries(next);
-        return next;
-      });
-    },
-    onDeleteEntry: (id) => {
-      setEntries((current) => {
-        const next = removeEntry(current, id);
-        saveEntries(next);
-        return next;
-      });
-    },
     onVoiceDeleteRequest: (id) => setVoiceDeleteId({ id, nonce: Date.now() }),
     onVoiceEditRequest: (id, changes) => setVoiceEditRequest({ id, changes, nonce: Date.now() }),
   });
   const showVoiceDebug =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('debug') === '1';
-  const [entries, setEntries] = useState(() => voiceFlow.entries);
   const [seenGuide, setSeenGuide] = useState(() => readSeenGuideFlag());
   const [privacyNoticeSeen, setPrivacyNoticeSeen] = useState(() => readPrivacyNoticeFlag());
   const [showPrivacyNotice, setShowPrivacyNotice] = useState(() => !readPrivacyNoticeFlag());
@@ -102,28 +84,8 @@ export const App = () => {
     }
   };
 
-  useEffect(() => {
-    setEntries(voiceFlow.entries);
-  }, [voiceFlow.entries]);
-
-  const handleUpdateEntry = (id, changes) => {
-    const next = updateEntry(entries, id, changes);
-    saveEntries(next);
-    setEntries(next);
-  };
-
-  const handleDeleteEntry = (id) => {
-    const next = removeEntry(entries, id);
-    saveEntries(next);
-    setEntries(next);
-  };
-
-  const handleImportEntries = (importedList) => {
-    saveEntries(importedList);
-    setEntries(importedList);
-  };
-
   const {
+    entries,
     flowState,
     isSpeaking,
     speakingText,
@@ -147,7 +109,22 @@ export const App = () => {
     closeEdit,
     resolveClarification,
     resetToIdle,
+    updateEntryById,
+    deleteEntryById,
+    replaceEntries,
   } = voiceFlow;
+
+  const handleUpdateEntry = (id, changes) => {
+    updateEntryById(id, changes);
+  };
+
+  const handleDeleteEntry = (id) => {
+    deleteEntryById(id);
+  };
+
+  const handleImportEntries = (importedList) => {
+    replaceEntries(importedList);
+  };
 
   const handleTabChange = (nextTab) => {
     if (nextTab !== activeTab) {

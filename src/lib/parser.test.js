@@ -333,4 +333,188 @@ describe('Bolti Diary - Hindi Utterance Parser Module', () => {
       expect(res.needsClarification).toBe(false);
     });
   });
+
+  describe('parseUtterance() - Contractor / Site-scoped queries (Milestone 2)', () => {
+    it.each([
+      // query_pending (Hindi, Hinglish, English)
+      ['शर्मा जी का कितना बाकी है?', 'query_pending', 'शर्मा जी'],
+      ['रमेश ठेकेदार के कितने पैसे बाकी हैं?', 'query_pending', 'रमेश ठेकेदार'],
+      ['Sharma ji ka kitna baaki hai', 'query_pending', 'Sharma ji'],
+      ['how much does Sharma ji owe me', 'query_pending', 'Sharma ji'],
+      // query_earned (Hindi, Hinglish, English)
+      ['शर्मा जी के यहाँ कितनी कमाई हुई?', 'query_earned', 'शर्मा जी'],
+      ['Sharma ji ke yahan kitni kamai hui', 'query_earned', 'Sharma ji'],
+      ['how much did I earn from Verma ji?', 'query_earned', 'Verma ji'],
+      // query_received (Hindi, Hinglish, English)
+      ['शर्मा जी से कितने पैसे मिले?', 'query_received', 'शर्मा जी'],
+      ['Sharma ji ne kitne paise diye?', 'query_received', 'Sharma ji'],
+      ['how much did Verma pay me?', 'query_received', 'Verma'],
+      // query_days (Hindi, Hinglish, English)
+      ['शर्मा जी के यहाँ कितने दिन काम किया?', 'query_days', 'शर्मा जी'],
+      ['Verma ji ke yahan kitne din kaam kiya', 'query_days', 'Verma ji'],
+      ['how many days did I work at Site Alpha?', 'query_days', 'Site Alpha'],
+    ])('extracts site for query "%s" -> %s (%s)', (text, expectedIntent, expectedSite) => {
+      const res = parseUtterance(text, { today: FIXED_TODAY });
+      expect(res.intent).toBe(expectedIntent);
+      expect(res.site).toBe(expectedSite);
+      expect(res.needsClarification).toBe(false);
+    });
+
+    it.each([
+      ['कुल कमाई कितनी हुई', 'query_earned'],
+      ['how much did I earn', 'query_earned'],
+      ['कितने पैसे मिले', 'query_received'],
+      ['how much payment received', 'query_received'],
+      ['मेरे कितने पैसे बाकी हैं', 'query_pending'],
+      ['kitna baaki hai', 'query_pending'],
+      ['कितने दिन काम किया', 'query_days'],
+      ['how many days did I work', 'query_days'],
+    ])('returns null site for general query "%s" (%s)', (text, expectedIntent) => {
+      const res = parseUtterance(text, { today: FIXED_TODAY });
+      expect(res.intent).toBe(expectedIntent);
+      expect(res.site).toBeNull();
+      expect(res.needsClarification).toBe(false);
+    });
+  });
+
+  describe('Milestone 3: amounts', () => {
+    it.each([
+      ['आज 500 रुपये काम किया', 500, false],
+      ['aaj 500 rupaye kaam kiya', 500, false],
+      ['worked today, 500 rupees', 500, false],
+      ['काम किया 1000', 1000, false],
+      ['काम किया एक हज़ार', 1000, false],
+      ['काम किया ek hazaar', 1000, false],
+      ['काम किया 2 हज़ार 500', 2500, false],
+      ['काम किया dhai hazaar', 2500, false],
+      ['काम किया डेढ़ हज़ार', 1500, false],
+      ['काम किया dedh hazaar', 1500, false],
+      ['काम किया साढ़े तीन हज़ार', 3500, false],
+      ['काम किया 5k', 5000, false],
+      ['काम किया ढाई सौ', 250, false],
+      ['काम किया dhai sau', 250, false],
+      ['काम किया डेढ़ सौ', 150, false],
+      ['काम किया paune do sau', 175, false],
+      ['काम किया सवा सौ', 125, false],
+      ['काम किया 1 लाख', 100000, true],
+      ['काम किया ek lakh', 100000, true],
+      ['काम किया डेढ़ लाख', 150000, true],
+      ['काम किया 1.5 lakh', 150000, true],
+      ['काम किया 1,200', 1200, false],
+      ['काम किया ₹800', 800, false],
+      ['काम किया Rs 800', 800, false],
+      ['काम किया 800/-', 800, false],
+      ['काम किया ५००', 500, false],
+      ['काम किया १२००', 1200, false],
+      ['काम किया तीन सौ पचास', 350, false],
+      ['काम किया teen sau pachas', 350, false],
+      ['काम किया दो हज़ार पाँच सौ', 2500, false],
+      ['आज 1,00,000 रुपये काम किया', 100000, true],
+    ])('parses "%s" as integer %i (largeAmount=%s)', (text, expectedAmount, expectLarge) => {
+      const res = parseUtterance(text, { today: FIXED_TODAY });
+      expect(res.intent).toBe('work');
+      expect(res.amount).toBe(expectedAmount);
+      expect(Number.isInteger(res.amount)).toBe(true);
+      expect(res.needsClarification).toBe(false);
+      if (expectLarge) {
+        expect(res.warnings).toContain('large_amount');
+      } else {
+        expect(res.warnings).not.toContain('large_amount');
+      }
+    });
+
+    it.each([
+      'काम किया 0 रुपये',
+      'काम किया -500',
+      'काम किया रुपये',
+    ])('rejects zero, negative, or missing amount in "%s" with amount_missing', (text) => {
+      const res = parseUtterance(text, { today: FIXED_TODAY });
+      expect(res.intent).toBe('work');
+      expect(res.amount).toBeNull();
+      expect(res.needsClarification).toBe('amount_missing');
+    });
+  });
+
+  describe('Milestone 3: hours-vs-amount', () => {
+    it.each([
+      ['8 घंटे काम किया 600 रुपये', 8, 600],
+      ['worked 8 hours for 600', 8, 600],
+    ])('does not treat hours as money in "%s"', (text, expectedHours, expectedAmount) => {
+      const res = parseUtterance(text, { today: FIXED_TODAY });
+      expect(res.intent).toBe('work');
+      expect(res.hours).toBe(expectedHours);
+      expect(res.amount).toBe(expectedAmount);
+      expect(res.needsClarification).toBe(false);
+    });
+  });
+
+  describe('Milestone 3: dates-vs-amount', () => {
+    it.each([
+      ['15 तारीख को 500 रुपये मिले', 'payment', 500],
+      ['kal 500 mile', 'payment', 500],
+    ])('does not treat calendar date numbers as money in "%s"', (text, expectedIntent, expectedAmount) => {
+      const res = parseUtterance(text, { today: FIXED_TODAY });
+      expect(res.intent).toBe(expectedIntent);
+      expect(res.amount).toBe(expectedAmount);
+      expect(res.needsClarification).toBe(false);
+    });
+  });
+
+  describe('Milestone 3: multiple-amounts', () => {
+    it('requests clarification for "500 काम और 200 मिले" instead of guessing', () => {
+      const res = parseUtterance('500 काम और 200 मिले', { today: FIXED_TODAY });
+      expect(res.amount).toBeNull();
+      expect(res.needsClarification).toBe('amount_multiple');
+    });
+  });
+
+  describe('Milestone 3: intent', () => {
+    it.each([
+      ['काम किया', 'work', null, 'amount_missing'],
+      ['kaam kiya', 'work', null, 'amount_missing'],
+      ['dihaadi', 'work', null, 'amount_missing'],
+      ['दिहाड़ी बनी', 'work', null, 'amount_missing'],
+      ['I worked', 'work', null, 'amount_missing'],
+      ['mazdoori 500', 'work', 500, false],
+      ['मिले', 'payment', null, 'amount_missing'],
+      ['mile', 'payment', null, 'amount_missing'],
+      ['दिए', 'payment', null, 'amount_missing'],
+      ['diye', 'payment', null, 'amount_missing'],
+      ['paid me', 'payment', null, 'amount_missing'],
+      ['received', 'payment', null, 'amount_missing'],
+      ['payment mili', 'payment', null, 'amount_missing'],
+      ['paisa mila', 'payment', null, 'amount_missing'],
+      ['एडवांस', 'advance', null, 'amount_missing'],
+      ['advance liya', 'advance', null, 'amount_missing'],
+      ['पेशगी', 'advance', null, 'amount_missing'],
+      ['udhaar liya', 'advance', null, 'amount_missing'],
+      ['ठेकेदार ने 200 दिए', 'payment', 200, false],
+    ])('classifies "%s" -> %s (amount=%s, clarify=%s)', (text, intent, amount, clarify) => {
+      const res = parseUtterance(text, { today: FIXED_TODAY });
+      expect(res.intent).toBe(intent);
+      expect(res.amount).toBe(amount);
+      expect(res.needsClarification).toBe(clarify);
+    });
+
+    it.each([
+      'आज 500 मिले काम के',
+      'got 500 for work',
+    ])('flags mixed work+payment utterance "%s" as intent_ambiguous', (text) => {
+      const res = parseUtterance(text, { today: FIXED_TODAY });
+      expect(res.intent).toBe('ambiguous');
+      expect(res.amount).toBeNull();
+      expect(res.needsClarification).toBe('intent_ambiguous');
+    });
+
+    it.each([
+      'आज काम नहीं किया',
+      "didn't get paid",
+      'मेरा फ़ोन नंबर 9876543210 है',
+    ])('does not create a ledger draft for negated or unrelated speech "%s"', (text) => {
+      const res = parseUtterance(text, { today: FIXED_TODAY });
+      expect(res.intent).toBe('unknown');
+      expect(res.amount).toBeNull();
+      expect(res.needsClarification).toBe('intent_unclear');
+    });
+  });
 });

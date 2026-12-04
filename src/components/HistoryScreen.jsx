@@ -76,6 +76,9 @@ export const HistoryScreen = ({
   const fileInputRef = useRef(null);
   const keepDeleteButtonRef = useRef(null);
   const deleteTimeoutRef = useRef(null);
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+  const lastVoiceEditNonceRef = useRef(null);
 
   const sites = useMemo(() => {
     const map = new Map();
@@ -192,10 +195,17 @@ export const HistoryScreen = ({
   }, [pendingImport]);
 
   useEffect(() => {
-    if (!voiceEditRequest) return;
-    const entry = entries.find((item) => item.id === voiceEditRequest.id);
+    if (confirmDeleteId && !entries.some((item) => item.id === confirmDeleteId)) {
+      setConfirmDeleteId(null);
+    }
+  }, [confirmDeleteId, entries]);
+
+  useEffect(() => {
+    if (!voiceEditRequest || voiceEditRequest.nonce === lastVoiceEditNonceRef.current) return;
+    lastVoiceEditNonceRef.current = voiceEditRequest.nonce;
+    const entry = entriesRef.current.find((item) => item.id === voiceEditRequest.id);
     if (entry) setEditingEntry({ ...entry, ...voiceEditRequest.changes });
-  }, [voiceEditRequest, entries]);
+  }, [voiceEditRequest]);
 
   const speakBackupExplanation = async (text) => {
     setBackupSpeechFallback('');

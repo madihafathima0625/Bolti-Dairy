@@ -20,6 +20,9 @@ import {
 import {
   createEntry,
   addEntry,
+  updateEntry,
+  removeEntry,
+  validateEntry,
   totalEarned,
   totalReceived,
   pendingStatus,
@@ -223,23 +226,77 @@ export function buildReadbackText(draft, warnings = [], todayStr) {
 
 /**
  * Builds answer text for query_* intents using ledger selectors.
+ * When `site` is provided, scopes calculations via `{ site }` and avoids falling back to overall totals.
  */
-export function buildQueryAnswer(intent, entries) {
+export function buildQueryAnswer(intent, entries, site) {
+  const cleanSite = typeof site === 'string' ? site.trim() : '';
+  const list = Array.isArray(entries) ? entries : [];
+  const isKnownQuery =
+    intent === 'query_earned' ||
+    intent === 'query_received' ||
+    intent === 'query_pending' ||
+    intent === 'query_days';
+
+  if (cleanSite && isKnownQuery) {
+    const targetSite = cleanSite.toLowerCase();
+    const matchedEntry = list.find(
+      (entry) => (entry?.site || '').trim().toLowerCase() === targetSite
+    );
+
+    if (!matchedEntry) {
+      return t('query_site_not_found', { site: cleanSite });
+    }
+
+    const displaySite = (matchedEntry.site || '').trim() || cleanSite;
+    const filter = { site: cleanSite };
+
+    switch (intent) {
+      case 'query_earned': {
+        const earned = totalEarned(list, filter);
+        return earned === 0
+          ? t('query_site_earned_zero', { site: displaySite })
+          : t('query_site_earned_answer', { site: displaySite, amount: earned });
+      }
+      case 'query_received': {
+        const received = totalReceived(list, filter);
+        return received === 0
+          ? t('query_site_received_zero', { site: displaySite })
+          : t('query_site_received_answer', { site: displaySite, amount: received });
+      }
+      case 'query_pending': {
+        const status = pendingStatus(list, filter);
+        if (status.state === 'owed_to_worker') {
+          return t('query_site_pending_owed', { site: displaySite, amount: status.amount });
+        }
+        if (status.state === 'advance_outstanding') {
+          return t('query_site_pending_advance', { site: displaySite, amount: status.amount });
+        }
+        return t('query_site_pending_settled', { site: displaySite });
+      }
+      case 'query_days': {
+        const days = daysWorked(list, filter);
+        return days === 0
+          ? t('query_site_days_zero', { site: displaySite })
+          : t('query_site_days_answer', { site: displaySite, days });
+      }
+    }
+  }
+
   switch (intent) {
     case 'query_earned': {
-      const earned = totalEarned(entries);
+      const earned = totalEarned(list);
       return earned === 0
         ? t('query_earned_zero')
         : t('query_earned_answer', { amount: earned });
     }
     case 'query_received': {
-      const received = totalReceived(entries);
+      const received = totalReceived(list);
       return received === 0
         ? t('query_received_zero')
         : t('query_received_answer', { amount: received });
     }
     case 'query_pending': {
-      const status = pendingStatus(entries);
+      const status = pendingStatus(list);
       if (status.state === 'owed_to_worker') {
         return t('query_pending_owed', { amount: status.amount });
       }
@@ -249,7 +306,7 @@ export function buildQueryAnswer(intent, entries) {
       return t('query_pending_settled');
     }
     case 'query_days': {
-      const days = daysWorked(entries);
+      const days = daysWorked(list);
       return days === 0
         ? t('query_days_zero')
         : t('query_days_answer', { days });
@@ -733,19 +790,26 @@ export function createVoiceFlowController(deps = {}) {
       const action = state.partnerAction;
       const decision = parseConfirmation(text);
       if (decision === 'yes') {
+        let nextEntries = state.entries;
+        let savedPersistently = true;
         if (action.kind === 'delete') {
+          nextEntries = removeEntry(state.entries, action.entry.id);
+          savedPersistently = storageApi.saveEntries(nextEntries);
           onDeleteEntry(action.entry.id);
-          setState({
-            entries: state.entries.filter((entry) => entry.id !== action.entry.id),
-          });
         }
         if (action.kind === 'edit') {
+          nextEntries = updateEntry(state.entries, action.entry.id, action.changes);
+          savedPersistently = storageApi.saveEntries(nextEntries);
           onUpdateEntry(action.entry.id, action.changes);
-          setState({
-            entries: state.entries.map((entry) => entry.id === action.entry.id ? { ...entry, ...action.changes } : entry),
-          });
         }
-        setState({ partnerAction: null, flowState: 'saved', listenContext: 'after_save', answerText: t('partner_action_done') });
+        setState({
+          entries: nextEntries,
+          partnerAction: null,
+          flowState: 'saved',
+          listenContext: 'after_save',
+          answerText: t('partner_action_done'),
+          ...(savedPersistently !== true ? { persistent: false } : {}),
+        });
         await speakAndMaybeListen(t('partner_action_done'), {
           listenAfter: true,
           context: 'after_save',
@@ -1106,7 +1170,7 @@ export function createVoiceFlowController(deps = {}) {
 
     // Query intents: answer from ledger, ignore all date warnings, no confirmation needed
     if (parsed.intent && parsed.intent.startsWith('query_')) {
-      const answer = buildQueryAnswer(parsed.intent, state.entries);
+      const answer = buildQueryAnswer(parsed.intent, state.entries, parsed.site);
       setState({
         flowState: 'answering',
         listenContext: 'utterance',
@@ -1390,6 +1454,55 @@ export function createVoiceFlowController(deps = {}) {
     return startListening({ context });
   }
 
+  function updateEntryById(id, changes) {
+    const nextEntries = updateEntry(state.entries, id, changes);
+    const savedPersistently = storageApi.saveEntries(nextEntries);
+    setState({
+      entries: nextEntries,
+      ...(savedPersistently !== true ? { persistent: false } : {}),
+      ...(state.partnerAction?.entry?.id === id ? { partnerAction: null } : {}),
+    });
+    return nextEntries;
+  }
+
+  function deleteEntryById(id) {
+    const nextEntries = removeEntry(state.entries, id);
+    const savedPersistently = storageApi.saveEntries(nextEntries);
+    setState({
+      entries: nextEntries,
+      ...(savedPersistently !== true ? { persistent: false } : {}),
+      ...(state.partnerAction?.entry?.id === id ? { partnerAction: null } : {}),
+    });
+    return nextEntries;
+  }
+
+  function replaceEntries(nextList) {
+    const validEntries = [];
+    const seenIds = new Set();
+    if (Array.isArray(nextList)) {
+      for (const item of nextList) {
+        const check = validateEntry(item);
+        if (check.ok && !seenIds.has(check.entry.id)) {
+          seenIds.add(check.entry.id);
+          validEntries.push(check.entry);
+        }
+      }
+    }
+    const savedPersistently = storageApi.saveEntries(validEntries);
+    setState({
+      entries: validEntries,
+      partnerAction: null,
+      draft: null,
+      warnings: [],
+      clarification: null,
+      isEditing: false,
+      editAmountPending: false,
+      largeConfirmStage: 0,
+      ...(savedPersistently !== true ? { persistent: false } : {}),
+    });
+    return validEntries;
+  }
+
   function dispose() {
     epoch += 1;
     clearSessionSilenceTimer();
@@ -1413,6 +1526,9 @@ export function createVoiceFlowController(deps = {}) {
     closeEdit,
     resolveClarification,
     resetToIdle,
+    updateEntryById,
+    deleteEntryById,
+    replaceEntries,
     dispose,
   };
 }
@@ -1455,5 +1571,8 @@ export function useVoiceFlow(options = {}) {
     closeEdit: useCallback(() => ctrl.closeEdit(), [ctrl]),
     resolveClarification: useCallback((opt) => ctrl.resolveClarification(opt), [ctrl]),
     resetToIdle: useCallback(() => ctrl.resetToIdle(), [ctrl]),
+    updateEntryById: useCallback((id, changes) => ctrl.updateEntryById(id, changes), [ctrl]),
+    deleteEntryById: useCallback((id) => ctrl.deleteEntryById(id), [ctrl]),
+    replaceEntries: useCallback((nextList) => ctrl.replaceEntries(nextList), [ctrl]),
   };
 }

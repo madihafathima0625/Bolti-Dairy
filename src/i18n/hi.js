@@ -81,6 +81,16 @@ const hi = {
   query_pending_advance: 'आपने ₹{amount} एडवांस ज़्यादा लिया है। ये आपकी आगे की कमाई से कटेगा।',
   query_days_answer: 'आपने {days} दिन काम किया है।',
   query_days_zero: 'अभी कोई काम दर्ज नहीं है।',
+  query_site_not_found: '{site} के नाम से अभी कोई हिसाब दर्ज नहीं है। अगर नाम अलग लिखा है तो साइट का नाम फिर से बताइए।',
+  query_site_earned_answer: '{site} के हिसाब से आपकी कुल कमाई ₹{amount} है।',
+  query_site_earned_zero: '{site} के लिए अभी कोई काम की कमाई दर्ज नहीं है।',
+  query_site_received_answer: '{site} से आपको अब तक ₹{amount} मिले हैं।',
+  query_site_received_zero: '{site} से अभी कोई भुगतान दर्ज नहीं है।',
+  query_site_pending_owed: '{site} के हिसाब से आपके ₹{amount} बाकी हैं। ठेकेदार को आपको ये पैसे देने हैं।',
+  query_site_pending_settled: '{site} का हिसाब पूरा है। कोई पैसा बाकी नहीं।',
+  query_site_pending_advance: '{site} से आपने ₹{amount} एडवांस ज़्यादा लिया है। ये आपकी आगे की कमाई से कटेगा।',
+  query_site_days_answer: '{site} के यहाँ आपने {days} दिन काम किया है।',
+  query_site_days_zero: '{site} के यहाँ अभी कोई काम के दिन दर्ज नहीं हैं।',
 
   /* ── Clarification questions ─────────────────────────────────── */
   clarify_missing: 'समझ नहीं आया, फिर से बोलिए',
