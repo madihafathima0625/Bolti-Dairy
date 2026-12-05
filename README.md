@@ -19,7 +19,7 @@ Instead of depending on paper records or complicated forms, workers can speak an
 
 ## 🎯 The Problem
 
-Millions of daily-wage workers depend on informal records to track their earnings and payments.
+Daily-wage workers may depend on informal records to track their earnings and payments.
 
 They may face challenges such as:
 
@@ -45,6 +45,18 @@ Workers can also ask questions about their records, such as:
 - How many days have I worked?
 
 The goal is simple: give workers an accessible way to keep track of their own work and wages.
+
+---
+
+## What it can do
+
+- Understands **Hindi, Hinglish, and English** phrasing for recording entries and asking questions, while **Hindi** is the only fully tested interface language (no other UI language is claimed as supported).
+- Parses natural amounts including `lakh`, `hazaar`, `k`, `डेढ़`, `ढाई`, compound Hindi words, and Devanagari digits, while keeping hours and calendar dates separate from money.
+- Answers **contractor-specific balances** (earned, received, pending, days worked) and matches contractor names across Hindi and English spellings (for example `"Sharma ji"` and `"शर्मा जी"`).
+- Guards against wrong-direction money entries (`"मैंने 200 दिए"` asks for clarification instead of saving as money received).
+- Warns on **possible duplicate entries** before saving and guards against double-saves.
+- Requires double confirmation for **large amounts** (above ₹50,000).
+- Supports **edit, delete, JSON backup download, and restore**, plus print/PDF and native share previews on the Wage Statement screen.
 
 ---
 
@@ -154,7 +166,15 @@ npm install
 npm run dev
 ```
 
-Open the local URL displayed in your terminal.
+`npm run dev` serves on `http://localhost:3000` (configured in `vite.config.js`).
+
+To preview a production build locally after `npm run build`:
+
+```bash
+npm run preview
+```
+
+`npm run preview` serves on `http://localhost:4173`.
 
 ---
 
@@ -194,7 +214,7 @@ http://localhost:3000
 docker compose down
 ```
 
-**Docker verification:** The project was successfully built and launched using Docker Compose from a fresh GitHub clone on Windows with Docker Desktop.
+Docker Compose maps host port `3000` to container port `80` (`http://localhost:3000` in `docker-compose.yml`). Note: container build/launch has not been run yet in the current audit environment.
 
 ---
 
@@ -210,7 +230,7 @@ No real secrets or API credentials are required to run the current application.
 
 ## 🧪 Testing
 
-The project includes automated tests using Vitest.
+The project includes **420 automated tests across 13 files** using Vitest (running in jsdom with mocked Web Speech APIs).
 
 Run the test suite:
 
@@ -224,16 +244,14 @@ Run the production build:
 npm run build
 ```
 
-Testing was completed by the project owner, and the reported tests passed. Docker Compose was also tested using a fresh repository clone.
-
 ---
 
 ## ⚠️ Current Limitations
 
 Bolti Diary is a working prototype. The following limitations are acknowledged:
 
-- Hindi is currently the supported language.
-- Speech recognition depends on browser support and may require an internet connection.
+- Hindi is the only fully tested interface language, and no other language is claimed as supported.
+- Voice recognition uses the browser's speech service and needs an internet connection, while saved records stay on the device in `localStorage` and work without an internet connection.
 - Browser speech recognition may process audio through the browser vendor's service.
 - Voice recognition accuracy may vary depending on pronunciation, background noise, and device.
 - Records are stored locally in the browser and are not encrypted.
