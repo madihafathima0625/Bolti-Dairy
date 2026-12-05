@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { sortedByDateDesc } from '../lib/ledger';
+import { filterHistoryEntries } from '../lib/history';
 import { exportJson, importJson } from '../lib/storage';
 import { parseConfirmation } from '../lib/parser';
-import { siteKey, sitesMatch } from '../lib/siteMatch';
+import { siteKey } from '../lib/siteMatch';
 import * as speechInput from '../lib/speechInput';
 import * as speechOutput from '../lib/speechOutput';
 import { EditEntryForm } from './EditEntryForm';
@@ -79,6 +80,7 @@ export const HistoryScreen = ({
   const keepDeleteButtonRef = useRef(null);
   const deleteTimeoutRef = useRef(null);
   const entriesRef = useRef(entries);
+  const suppressDeletePromptRef = useRef(false);
   entriesRef.current = entries;
   const lastVoiceEditNonceRef = useRef(null);
 
@@ -102,24 +104,11 @@ export const HistoryScreen = ({
       String(today.getDate()).padStart(2, '0'),
     ].join('-');
 
-    return sortedByDateDesc(entries).filter((entry) => {
-      if (effectiveType !== 'all' && entry.type !== effectiveType) return false;
-      if (effectiveSite && !sitesMatch(entry.site, effectiveSite)) return false;
-      if (effectivePeriod === 'today') return entry.date === todayStr;
-      if (effectivePeriod === 'week') {
-        const diff = (new Date(`${todayStr}T00:00:00Z`) - new Date(`${entry.date}T00:00:00Z`)) / 86400000;
-        return diff >= 0 && diff < 7;
-      }
-      if (effectivePeriod === 'month') {
-        return entry.date.slice(0, 7) === todayStr.slice(0, 7);
-      }
-      if (effectivePeriod === 'last-month') {
-        const current = new Date(`${todayStr}T00:00:00Z`);
-        current.setUTCMonth(current.getUTCMonth() - 1);
-        return entry.date.slice(0, 7) === current.toISOString().slice(0, 7);
-      }
-      return true;
-    });
+    return filterHistoryEntries(entries, {
+      type: effectiveType,
+      site: effectiveSite,
+      period: effectivePeriod,
+    }, todayStr);
   }, [entries, effectiveType, effectiveSite, effectivePeriod]);
 
   const groups = groupEntriesByDate(filteredEntries);
@@ -144,10 +133,15 @@ export const HistoryScreen = ({
     setDeleteVoiceMessage('');
     setIsDeleteListening(false);
     keepDeleteButtonRef.current?.focus();
-    setDeleteSpeechPlaying(true);
-    speechOutput.speak(t('history_delete_confirm_q'), { lang: 'hi-IN' }).finally(() => {
+    if (suppressDeletePromptRef.current) {
+      suppressDeletePromptRef.current = false;
       setDeleteSpeechPlaying(false);
-    });
+    } else {
+      setDeleteSpeechPlaying(true);
+      speechOutput.speak(t('history_delete_confirm_q'), { lang: 'hi-IN' }).finally(() => {
+        setDeleteSpeechPlaying(false);
+      });
+    }
     resetDeleteTimer();
 
     return () => {
@@ -160,7 +154,12 @@ export const HistoryScreen = ({
   }, [confirmDeleteId]);
 
   useEffect(() => {
-    if (voiceDeleteId?.id) setConfirmDeleteId(voiceDeleteId.id);
+    if (voiceDeleteId?.id) {
+      suppressDeletePromptRef.current = true;
+      setConfirmDeleteId(voiceDeleteId.id);
+    } else {
+      setConfirmDeleteId(null);
+    }
   }, [voiceDeleteId]);
 
   useEffect(() => {

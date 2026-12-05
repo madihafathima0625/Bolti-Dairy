@@ -64,7 +64,7 @@ html, body {
   flex-direction: column;
   position: relative;
   overflow: hidden;
-  padding-bottom: 152px; /* Space for fixed microphone and bottom navigation */
+  padding-bottom: 164px; /* Space for fixed microphone and bottom navigation */
 }
 
 /* Header */
@@ -664,7 +664,7 @@ html, body {
 
 .floating-mic-dock {
   position: fixed;
-  bottom: 78px;
+  bottom: 90px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 31;

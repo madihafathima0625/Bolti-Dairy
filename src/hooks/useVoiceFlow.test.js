@@ -33,10 +33,31 @@ function makeMockSpeechOutput() {
   };
 }
 
+function makeHistoryEntry({ id, type = 'work', amount = 100, date = '2026-11-28', site = '' }) {
+  const result = createEntry({ type, amount, date, site });
+  return {
+    ...result.entry,
+    id,
+    createdAt: `${date}T12:00:00.000Z`,
+  };
+}
+
+function makeSeededStorage(entries) {
+  let current = entries;
+  return {
+    loadEntries: () => current,
+    saveEntries: vi.fn((next) => {
+      current = next;
+      return true;
+    }),
+    isPersistent: () => true,
+  };
+}
+
 const createdControllers = [];
 
 afterEach(() => {
-  createdControllers.splice(0).forEach((controller) => controller.stopConversation());
+  createdControllers.splice(0).forEach((controller) => controller.dispose());
 });
 
 describe('useVoiceFlow / createVoiceFlowController', () => {
@@ -286,9 +307,12 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     noVoice = false,
     autoListen = true,
     onNavigate,
+    onHistoryFilter,
+    getHistoryFilters,
     onUpdateEntry,
     onDeleteEntry,
     onVoiceDeleteRequest,
+    onVoiceDeleteEnd,
     onVoiceEditRequest,
     storage,
   } = {}) {
@@ -325,9 +349,12 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
       noVoiceDelayMs: 0,
       echoDelayMs: 0,
       onNavigate,
+      onHistoryFilter,
+      getHistoryFilters,
       onUpdateEntry,
       onDeleteEntry,
       onVoiceDeleteRequest,
+      onVoiceDeleteEnd,
       onVoiceEditRequest,
       onChange: (st) => {
         transitions.push(st);
@@ -908,6 +935,220 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
       entryId,
       { amount: 400 }
     );
+  });
+
+  it('filters History by contractor, reports the visible count, and clears all filters', async () => {
+    let filters = { type: 'all', site: '', period: 'all' };
+    const onHistoryFilter = vi.fn((next) => {
+      filters = next;
+    });
+    const onNavigate = vi.fn();
+    const storage = makeSeededStorage([
+      makeHistoryEntry({ id: 'sharma', amount: 500, site: 'शर्मा जी' }),
+      makeHistoryEntry({ id: 'verma', amount: 300, site: 'Verma ji', date: '2026-11-27' }),
+    ]);
+    const { ctrl, speechOut } = setupPartner({
+      storage,
+      getHistoryFilters: () => filters,
+      onHistoryFilter,
+      onNavigate,
+    });
+
+    await ctrl.handleTranscript('only Verma ji');
+    expect(onNavigate).toHaveBeenLastCalledWith('history');
+    expect(filters).toEqual({ type: 'all', site: 'Verma ji', period: 'all' });
+    expect(speechOut.speak.mock.lastCall[0]).toContain('1 एंट्री');
+    expect(speechOut.speak.mock.lastCall[0]).toContain('Verma ji');
+
+    await ctrl.handleTranscript('सब दिखाओ');
+    expect(filters).toEqual({ type: 'all', site: '', period: 'all' });
+    expect(speechOut.speak.mock.lastCall[0]).toContain('2 एंट्री');
+  });
+
+  it('reads the visible History newest first in pages of at most five entries', async () => {
+    const entries = Array.from({ length: 6 }, (_, index) => makeHistoryEntry({
+      id: `entry-${index}`,
+      amount: (6 - index) * 100,
+      date: `2026-11-${String(28 - index).padStart(2, '0')}`,
+    }));
+    const { ctrl, speechIn, speechOut } = setupPartner({
+      storage: makeSeededStorage(entries),
+    });
+
+    await ctrl.handleTranscript('read my history');
+    expect(speechOut.speak).toHaveBeenCalledTimes(6);
+    expect(speechOut.speak.mock.calls[0][0]).toContain('छह सौ');
+    expect(speechOut.speak.mock.calls[4][0]).toContain('दो सौ');
+    expect(speechOut.speak.mock.calls[5][0]).toBe('और बताऊँ?');
+
+    await speechIn.triggerFinal('हाँ');
+    expect(speechOut.speak).toHaveBeenCalledTimes(8);
+    expect(speechOut.speak.mock.calls[6][0]).toContain('एक सौ');
+    expect(speechOut.speak.mock.calls[7][0]).toBe('और बताऊँ?');
+
+    await speechIn.triggerFinal('हाँ');
+    expect(speechOut.speak).toHaveBeenCalledTimes(9);
+    expect(speechOut.speak.mock.calls[8][0]).toBe('इतनी ही एंट्री हैं।');
+  });
+
+  it('asks which matching entry before acting when voice selection is ambiguous', async () => {
+    const entries = [
+      makeHistoryEntry({ id: 'newer', amount: 500, site: 'शर्मा जी' }),
+      makeHistoryEntry({ id: 'older', amount: 500, site: 'Verma ji', date: '2026-11-27' }),
+    ];
+    const { ctrl, speechOut } = setupPartner({ storage: makeSeededStorage(entries) });
+
+    await ctrl.handleTranscript('500 वाली');
+    expect(ctrl.getState().partnerAction).toBeNull();
+    expect(speechOut.speak.mock.calls.map(([text]) => text).join(' '))
+      .toContain('कौन सी एंट्री');
+
+    await ctrl.handleTranscript('दूसरी वाली');
+    expect(ctrl.getState().partnerAction).toBeNull();
+    expect(speechOut.speak.mock.lastCall[0]).toContain('Verma ji');
+  });
+
+  it('deletes only after yes and restores the identical entry and balance during undo', async () => {
+    const entries = [
+      makeHistoryEntry({ id: 'work', amount: 300, date: '2026-11-27', site: 'Sharma ji' }),
+      makeHistoryEntry({ id: 'payment', type: 'payment', amount: 150, site: 'Sharma ji' }),
+    ];
+    const { ctrl, speechOut } = setupPartner({ storage: makeSeededStorage(entries) });
+    const initialBalance = pending(entries);
+
+    await ctrl.handleTranscript('आखिरी एंट्री हटाओ');
+    expect(ctrl.getState().entries).toEqual(entries);
+    expect(ctrl.getState().partnerAction.kind).toBe('delete');
+    expect(speechOut.speak.mock.lastCall[0]).toContain('क्या इसे मिटाऊँ');
+
+    await ctrl.handleTranscript('हाँ');
+    expect(ctrl.getState().entries).toHaveLength(1);
+    expect(ctrl.getState().partnerAction.kind).toBe('undo');
+    expect(speechOut.speak.mock.lastCall[0]).toContain('दस सेकंड');
+
+    await ctrl.handleTranscript('हाँ');
+    expect(ctrl.getState().entries).toEqual(entries);
+    expect(pending(ctrl.getState().entries)).toBe(initialBalance);
+    expect(ctrl.getState().partnerAction).toBeNull();
+  });
+
+  it('cancels a pending delete without changing the ledger', async () => {
+    const entry = makeHistoryEntry({ id: 'work', amount: 300 });
+    const { ctrl } = setupPartner({ storage: makeSeededStorage([entry]) });
+
+    await ctrl.handleTranscript('आखिरी एंट्री हटाओ');
+    await ctrl.handleTranscript('रहने दो');
+
+    expect(ctrl.getState().entries).toEqual([entry]);
+    expect(ctrl.getState().partnerAction).toBeNull();
+  });
+
+  it('keeps delete pending for unclear replies and requires a clear yes', async () => {
+    const entry = makeHistoryEntry({ id: 'work', amount: 300 });
+    const { ctrl } = setupPartner({ storage: makeSeededStorage([entry]) });
+
+    await ctrl.handleTranscript('आखिरी एंट्री हटाओ');
+    await ctrl.handleTranscript('okay');
+    expect(ctrl.getState().entries).toEqual([entry]);
+    expect(ctrl.getState().partnerAction.kind).toBe('delete');
+
+    await ctrl.handleTranscript('हाँ');
+    expect(ctrl.getState().entries).toHaveLength(0);
+    expect(ctrl.getState().partnerAction.kind).toBe('undo');
+  });
+
+  it('expires voice undo after ten seconds', async () => {
+    vi.useFakeTimers();
+    try {
+      const entry = makeHistoryEntry({ id: 'work', amount: 300 });
+      const { ctrl } = setupPartner({ storage: makeSeededStorage([entry]) });
+
+      await ctrl.handleTranscript('आखिरी एंट्री हटाओ');
+      await ctrl.handleTranscript('हाँ');
+      expect(ctrl.getState().partnerAction.kind).toBe('undo');
+
+      await vi.advanceTimersByTimeAsync(9999);
+      expect(ctrl.getState().partnerAction.kind).toBe('undo');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(ctrl.getState().partnerAction).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('speaks recovery when the requested History entry does not exist', async () => {
+    const { ctrl, speechOut } = setupPartner({ storage: makeSeededStorage([]) });
+
+    await ctrl.handleTranscript('500 वाली');
+
+    expect(speechOut.speak.mock.lastCall[0]).toContain('कोई मिलती एंट्री नहीं मिली');
+  });
+
+  it.each([
+    ['500 वाली अमाउंट बदल के 600 करो', { amount: 600 }, 'राशि'],
+    ['500 वाली तारीख कल कर दो', { date: '2026-11-27' }, 'तारीख़'],
+    ['500 वाली ठेकेदार बदल के वर्मा जी', { site: 'वर्मा जी' }, 'ठेकेदार'],
+  ])('confirms and applies the voice edit "%s"', async (utterance, changes, spokenField) => {
+    const entry = makeHistoryEntry({ id: 'work', amount: 500, site: 'शर्मा जी' });
+    const { ctrl, speechOut } = setupPartner({ storage: makeSeededStorage([entry]) });
+
+    await ctrl.handleTranscript(utterance);
+    expect(ctrl.getState().entries[0]).toEqual(entry);
+    expect(ctrl.getState().partnerAction.kind).toBe('edit');
+    expect(speechOut.speak.mock.lastCall[0]).toContain(spokenField);
+
+    await ctrl.handleTranscript('हाँ');
+    expect(ctrl.getState().entries[0]).toMatchObject(changes);
+  });
+
+  it('rejects invalid voice edits without changing the entry', async () => {
+    const entry = makeHistoryEntry({ id: 'work', amount: 500 });
+    const { ctrl, speechOut } = setupPartner({ storage: makeSeededStorage([entry]) });
+
+    await ctrl.handleTranscript('500 वाली अमाउंट बदल के 20000000 करो');
+
+    expect(ctrl.getState().entries).toEqual([entry]);
+    expect(ctrl.getState().partnerAction).toBeNull();
+    expect(speechOut.speak.mock.lastCall[0]).toContain('यह बदलाव सही नहीं है');
+  });
+
+  it('does not use a new amount as the old entry selector', async () => {
+    const entry = makeHistoryEntry({ id: 'existing', amount: 600 });
+    const { ctrl, speechOut } = setupPartner({ storage: makeSeededStorage([entry]) });
+
+    await ctrl.handleTranscript('अमाउंट बदल के 700 करो');
+
+    expect(ctrl.getState().entries).toEqual([entry]);
+    expect(ctrl.getState().partnerAction).toBeNull();
+    expect(speechOut.speak.mock.lastCall[0]).toContain('कौन सी एंट्री');
+  });
+
+  it('warns before confirming an edit that would create a duplicate', async () => {
+    const entries = [
+      makeHistoryEntry({ id: 'first', amount: 500, date: '2026-11-27', site: 'Sharma ji' }),
+      makeHistoryEntry({ id: 'second', amount: 600, date: '2026-11-27', site: 'शर्मा जी' }),
+    ];
+    const { ctrl, speechOut } = setupPartner({ storage: makeSeededStorage(entries) });
+
+    await ctrl.handleTranscript('600 वाली अमाउंट बदल के 500 करो');
+
+    expect(ctrl.getState().entries).toEqual(entries);
+    expect(speechOut.speak.mock.lastCall[0]).toContain('ऐसी मिलती एंट्री भी है');
+    expect(ctrl.getState().partnerAction.kind).toBe('edit');
+  });
+
+  it('does not reuse a selected contractor when recording a new Home entry', async () => {
+    const entry = makeHistoryEntry({ id: 'existing', amount: 500, site: 'Sharma ji' });
+    const { ctrl } = setupPartner({ storage: makeSeededStorage([entry]) });
+
+    await ctrl.handleTranscript('Sharma ji ki');
+    await ctrl.handleTranscript('आज 300 रुपये काम किया');
+
+    expect(ctrl.getState().draft).toMatchObject({
+      type: 'work',
+      amount: 300,
+      site: '',
+    });
   });
 
   it('continues normally when requesting the screen wake lock fails', async () => {

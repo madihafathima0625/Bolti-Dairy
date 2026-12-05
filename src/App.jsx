@@ -50,12 +50,19 @@ export const App = () => {
   const [historyType, setHistoryType] = useState('all');
   const [historySite, setHistorySite] = useState('');
   const [historyPeriod, setHistoryPeriod] = useState('all');
+  const historyFiltersRef = useRef(null);
+  historyFiltersRef.current = {
+    type: historyType,
+    site: historySite,
+    period: historyPeriod,
+  };
   const [statementSite, setStatementSite] = useState('');
   const [statementPeriod, setStatementPeriod] = useState('all');
   const [voiceDeleteId, setVoiceDeleteId] = useState(null);
   const [voiceEditRequest, setVoiceEditRequest] = useState(null);
   const voiceRequestNonceRef = useRef(0);
   const voiceFlow = useVoiceFlow({
+    getHistoryFilters: () => historyFiltersRef.current,
     onNavigate: setActiveTab,
     onHistoryFilter: ({ type, site, period }) => {
       if (type !== undefined) setHistoryType(type);
@@ -70,6 +77,7 @@ export const App = () => {
       voiceRequestNonceRef.current += 1;
       setVoiceDeleteId({ id, nonce: voiceRequestNonceRef.current });
     },
+    onVoiceDeleteEnd: () => setVoiceDeleteId(null),
     onVoiceEditRequest: (id, changes) => {
       voiceRequestNonceRef.current += 1;
       setVoiceEditRequest({ id, changes, nonce: voiceRequestNonceRef.current });
