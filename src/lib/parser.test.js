@@ -377,6 +377,50 @@ describe('Bolti Diary - Hindi Utterance Parser Module', () => {
     });
   });
 
+  describe('M8 period-aware financial queries', () => {
+    it.each([
+      ['पिछले हफ्ते शर्मा जी की कमाई कितनी हुई?', 'query_earned', 'शर्मा जी'],
+      ['pichhle hafte Sharma ji ki kitni kamai hui', 'query_earned', 'Sharma ji'],
+      ['how much did I earn from Sharma ji last week', 'query_earned', 'Sharma ji'],
+      ['इस महीने शर्मा जी से कितने पैसे मिले?', 'query_received', 'शर्मा जी'],
+      ['iss mahine Sharma ji se kitne paise mile', 'query_received', 'Sharma ji'],
+      ['how much did Sharma ji pay me this month', 'query_received', 'Sharma ji'],
+      ['पिछले महीने शर्मा जी का कितना बाकी है?', 'query_pending', 'शर्मा जी'],
+      ['pichhle mahine Sharma ji ka kitna baaki hai', 'query_pending', 'Sharma ji'],
+      ['how much is pending from Sharma ji last month', 'query_pending', 'Sharma ji'],
+      ['इस हफ्ते शर्मा जी के यहाँ कितने दिन काम किया?', 'query_days', 'शर्मा जी'],
+      ['iss hafte Sharma ji ke yahan kitne din kaam kiya', 'query_days', 'Sharma ji'],
+      ['how many days did I work at Sharma ji this week', 'query_days', 'Sharma ji'],
+      ['पिछले महीने शर्मा जी से पिछली बार कितना एडवांस लिया?', 'query_last_advance', 'शर्मा जी'],
+      ['pichhle mahine pichhli baar Sharma ji se kitna advance liya', 'query_last_advance', 'Sharma ji'],
+      ['what was my last advance from Sharma ji last month', 'query_last_advance', 'Sharma ji'],
+      ['पिछले महीने किस ठेकेदार से सबसे ज्यादा बाकी है?', 'query_ranking', null],
+      ['last month kis thekedar se sabse zyada baaki', 'query_ranking', null],
+      ['which contractor has the most pending this month', 'query_ranking', null],
+      ['शर्मा जी के यहाँ किस ठेकेदार से सबसे ज्यादा बाकी पिछले महीने?', 'query_ranking', 'शर्मा जी'],
+      ['Sharma ji ke yahan kis thekedar se sabse zyada baaki last month', 'query_ranking', 'Sharma ji'],
+      ['which contractor has most pending for Sharma ji last month', 'query_ranking', 'Sharma ji'],
+    ])('parses "%s" as %s for site %s', (text, intent, site) => {
+      const result = parseUtterance(text, { today: FIXED_TODAY });
+      expect(result.intent).toBe(intent);
+      expect(result.site).toBe(site);
+      expect(result.needsClarification).toBe(false);
+      if (text.match(/हफ्ते|hafte|week|महीने|mahine|month/)) {
+        expect(result.dateRange).toBeTruthy();
+      }
+    });
+
+    it.each(['how much did I earn this year', 'how much did I earn tomorrow'])(
+      'asks for an unsupported explicit period instead of silently using all records: %s',
+      (text) => {
+        const result = parseUtterance(text, { today: FIXED_TODAY });
+        expect(result.intent).toBe('query_earned');
+        expect(result.dateRange).toBeNull();
+        expect(result.needsClarification).toBe('period_unknown');
+      }
+    );
+  });
+
   describe('Milestone 3: amounts', () => {
     it.each([
       ['आज 500 रुपये काम किया', 500, false],

@@ -130,6 +130,23 @@ function getHistoryCount(text) {
   return 0;
 }
 
+const QUERY_PROMPTS = {
+  query_earned: 'कितनी कमाई हुई',
+  query_received: 'कितने पैसे मिले',
+  query_pending: 'कितने पैसे बाकी हैं',
+  query_days: 'कितने दिन काम किया',
+  query_last_advance: 'पिछली बार कितना एडवांस लिया',
+  query_ranking: 'किस ठेकेदार से सबसे ज्यादा बाकी है',
+};
+
+function isQueryIntent(intent) {
+  return typeof intent === 'string' && intent.startsWith('query_');
+}
+
+function isQueryFollowUp(text) {
+  return /^(?:और|aur|and)(?:\s|$)/i.test(normalize(text));
+}
+
 function isHistoryDeleteCommand(text) {
   return /^(?:(?:आखिरी|आख़िरी)\s+)?(?:एंट्री\s+)?हटाओ$/i.test(normalize(text));
 }
@@ -232,87 +249,171 @@ export function buildReadbackText(draft, warnings = [], todayStr) {
 
 /**
  * Builds answer text for query_* intents using ledger selectors.
- * When `site` is provided, scopes calculations via `{ site }` and avoids falling back to overall totals.
+ * Site and date-range filters are passed through to the existing ledger selectors.
  */
-export function buildQueryAnswer(intent, entries, site) {
+export function buildQueryAnswer(intent, entries, site, dateRange = null) {
   const cleanSite = typeof site === 'string' ? site.trim() : '';
   const list = Array.isArray(entries) ? entries : [];
-  const isKnownQuery =
+  const range = dateRange &&
+    typeof dateRange.start === 'string' &&
+    typeof dateRange.end === 'string'
+    ? dateRange
+    : null;
+  const withRange = (answer) => range
+    ? `${answer} ${t('query_period_range', { start: range.start, end: range.end })}`
+    : answer;
+  const inRange = (entry) =>
+    !range || (entry.date >= range.start && entry.date <= range.end);
+  const scopedEntries = list.filter((entry) =>
+    inRange(entry) && (!cleanSite || sitesMatch(entry?.site, cleanSite))
+  );
+  const filter = {
+    ...(cleanSite ? { site: cleanSite } : {}),
+    ...(range ? { dateRange: range } : {}),
+  };
+  const isFinancialQuery =
     intent === 'query_earned' ||
     intent === 'query_received' ||
     intent === 'query_pending' ||
-    intent === 'query_days';
+    intent === 'query_days' ||
+    intent === 'query_last_advance' ||
+    intent === 'query_ranking';
 
-  if (cleanSite && isKnownQuery) {
-    const matchedEntry = list.find((entry) => sitesMatch(entry?.site, cleanSite));
+  if (range && scopedEntries.length === 0) {
+    return withRange(t(cleanSite ? 'query_period_empty_site' : 'query_period_empty', {
+      site: cleanSite,
+    }));
+  }
+
+  if (cleanSite && isFinancialQuery && scopedEntries.length === 0) {
+    return t('query_site_not_found', { site: cleanSite });
+  }
+
+  if (cleanSite && isFinancialQuery) {
+    const matchedEntry = scopedEntries.find((entry) => sitesMatch(entry?.site, cleanSite));
 
     if (!matchedEntry) {
       return t('query_site_not_found', { site: cleanSite });
     }
 
     const displaySite = (matchedEntry.site || '').trim() || cleanSite;
-    const filter = { site: cleanSite };
 
     switch (intent) {
       case 'query_earned': {
         const earned = totalEarned(list, filter);
         return earned === 0
-          ? t('query_site_earned_zero', { site: displaySite })
-          : t('query_site_earned_answer', { site: displaySite, amount: earned });
+          ? withRange(t('query_site_earned_zero', { site: displaySite }))
+          : withRange(t('query_site_earned_answer', { site: displaySite, amount: earned }));
       }
       case 'query_received': {
         const received = totalReceived(list, filter);
         return received === 0
-          ? t('query_site_received_zero', { site: displaySite })
-          : t('query_site_received_answer', { site: displaySite, amount: received });
+          ? withRange(t('query_site_received_zero', { site: displaySite }))
+          : withRange(t('query_site_received_answer', { site: displaySite, amount: received }));
       }
       case 'query_pending': {
         const status = pendingStatus(list, filter);
         if (status.state === 'owed_to_worker') {
-          return t('query_site_pending_owed', { site: displaySite, amount: status.amount });
+          return withRange(t('query_site_pending_owed', { site: displaySite, amount: status.amount }));
         }
         if (status.state === 'advance_outstanding') {
-          return t('query_site_pending_advance', { site: displaySite, amount: status.amount });
+          return withRange(t('query_site_pending_advance', { site: displaySite, amount: status.amount }));
         }
-        return t('query_site_pending_settled', { site: displaySite });
+        return withRange(t('query_site_pending_settled', { site: displaySite }));
       }
       case 'query_days': {
         const days = daysWorked(list, filter);
         return days === 0
-          ? t('query_site_days_zero', { site: displaySite })
-          : t('query_site_days_answer', { site: displaySite, days });
+          ? withRange(t('query_site_days_zero', { site: displaySite }))
+          : withRange(t('query_site_days_answer', { site: displaySite, days }));
       }
+      case 'query_last_advance':
+        break;
+      case 'query_ranking':
+        break;
     }
   }
 
   switch (intent) {
     case 'query_earned': {
-      const earned = totalEarned(list);
+      const earned = totalEarned(list, filter);
       return earned === 0
-        ? t('query_earned_zero')
-        : t('query_earned_answer', { amount: earned });
+        ? withRange(t('query_earned_zero'))
+        : withRange(t('query_earned_answer', { amount: earned }));
     }
     case 'query_received': {
-      const received = totalReceived(list);
+      const received = totalReceived(list, filter);
       return received === 0
-        ? t('query_received_zero')
-        : t('query_received_answer', { amount: received });
+        ? withRange(t('query_received_zero'))
+        : withRange(t('query_received_answer', { amount: received }));
     }
     case 'query_pending': {
-      const status = pendingStatus(list);
+      const status = pendingStatus(list, filter);
       if (status.state === 'owed_to_worker') {
-        return t('query_pending_owed', { amount: status.amount });
+        return withRange(t('query_pending_owed', { amount: status.amount }));
       }
       if (status.state === 'advance_outstanding') {
-        return t('query_pending_advance', { amount: status.amount });
+        return withRange(t('query_pending_advance', { amount: status.amount }));
       }
-      return t('query_pending_settled');
+      return withRange(t('query_pending_settled'));
     }
     case 'query_days': {
-      const days = daysWorked(list);
+      const days = daysWorked(list, filter);
       return days === 0
-        ? t('query_days_zero')
-        : t('query_days_answer', { days });
+        ? withRange(t('query_days_zero'))
+        : withRange(t('query_days_answer', { days }));
+    }
+    case 'query_last_advance': {
+      const lastAdvance = sortedByDateDesc(scopedEntries)
+        .find((entry) => entry.type === 'advance');
+      return withRange(lastAdvance
+        ? t('query_last_advance_answer', { amount: lastAdvance.amount })
+        : t('query_last_advance_zero'));
+    }
+    case 'query_ranking': {
+      const groups = [];
+      for (const entry of scopedEntries) {
+        const entrySite = typeof entry.site === 'string' ? entry.site.trim() : '';
+        const existing = groups.find((group) => (
+          entrySite
+            ? group.site && sitesMatch(group.site, entrySite)
+            : !group.site
+        ));
+        if (existing) {
+          existing.entries.push(entry);
+        } else {
+          groups.push({ site: entrySite, entries: [entry] });
+        }
+      }
+
+      const ranked = groups
+        .map((group) => {
+          const groupFilter = group.site
+            ? { site: group.site, ...(range ? { dateRange: range } : {}) }
+            : range
+              ? { dateRange: range }
+              : undefined;
+          const groupEntries = group.site ? list : group.entries;
+          return {
+            site: group.site,
+            amount: pendingStatus(groupEntries, groupFilter).rawAmount,
+          };
+        })
+        .filter((group) => group.amount > 0)
+        .sort((a, b) => b.amount - a.amount || a.site.localeCompare(b.site));
+
+      if (ranked.length === 0) {
+        return withRange(t('query_ranking_zero'));
+      }
+
+      const highest = ranked[0].amount;
+      const leaders = ranked
+        .filter((group) => group.amount === highest)
+        .map((group) => group.site || t('query_site_unnamed'));
+      return withRange(t('query_ranking_answer', {
+        sites: leaders.join(' और '),
+        amount: highest,
+      }));
     }
     default:
       return t('clarify_intent_unclear');
@@ -368,6 +469,7 @@ export function createVoiceFlowController(deps = {}) {
   let activeDraftToken = null;
   let lastConfirmedDraftToken = null;
   let isConfirmingSave = false;
+  let lastQueryContext = null;
   let silenceTimer = null;
   let restartTimer = null;
   let wakeLock = null;
@@ -537,6 +639,7 @@ export function createVoiceFlowController(deps = {}) {
   function stopConversation() {
     const hadVoiceEdit = state.partnerAction?.kind === 'edit';
     epoch += 1;
+    lastQueryContext = null;
     activeDraftToken = null;
     clearSessionSilenceTimer();
     clearRestartTimer();
@@ -1143,6 +1246,25 @@ export function createVoiceFlowController(deps = {}) {
             return;
           }
         }
+      } else if (reason === 'period_unknown') {
+        const queryPrompt = QUERY_PROMPTS[prev.intent] || prev.transcript || '';
+        const sitePrompt = prev.site ? `${prev.site} के` : '';
+        const clarifiedText = `${queryPrompt} ${sitePrompt} ${text}`.trim();
+        const clarified = parseUtterance(clarifiedText, { today: getToday() });
+        if (!clarified.dateRange || clarified.needsClarification === 'period_unknown') {
+          await speakAndMaybeListen(t('query_period_clarify'), {
+            listenAfter: true,
+            context: 'clarify',
+          });
+          return;
+        }
+        setState({
+          flowState: 'processing',
+          listenContext: 'utterance',
+          clarification: null,
+        });
+        await handleTranscript(clarifiedText);
+        return;
       } else if (reason === 'amount_missing' || reason === 'amount_multiple') {
         const followParsed = parseUtterance(text, { today: getToday() });
         const cands = parseAmounts(text).filter((c) => !c.followedByUnit);
@@ -1181,15 +1303,44 @@ export function createVoiceFlowController(deps = {}) {
     });
 
     const todayStr = getToday();
-    const parsed = parseUtterance(text, { today: todayStr });
+    let parsed = parseUtterance(text, { today: todayStr });
+    const isSaveIntent = ['work', 'payment', 'advance'].includes(parsed.intent);
+    if (lastQueryContext && isQueryFollowUp(text) && !isSaveIntent) {
+      if (isQueryIntent(parsed.intent)) {
+        parsed = {
+          ...parsed,
+          site: parsed.site || lastQueryContext.site,
+          dateRange: parsed.dateRange ||
+            (parsed.needsClarification === 'period_unknown' ? null : lastQueryContext.dateRange),
+        };
+      } else {
+        const followUpText = text.replace(/^(?:और|aur|and)\s*/i, '').trim();
+        const queryText = `${QUERY_PROMPTS[lastQueryContext.intent]} ${followUpText}`.trim();
+        const followUp = parseUtterance(queryText, { today: todayStr });
+        if (isQueryIntent(followUp.intent)) {
+          parsed = {
+            ...followUp,
+            transcript: queryText,
+            site: followUp.site || lastQueryContext.site,
+            dateRange: followUp.dateRange ||
+              (followUp.needsClarification === 'period_unknown' ? null : lastQueryContext.dateRange),
+          };
+        }
+      }
+    }
     setState({
       lastParsedIntent: parsed.intent || null,
       lastNeedsClarification: parsed.needsClarification || false,
     });
 
     // Query intents: answer from ledger, ignore all date warnings, no confirmation needed
-    if (parsed.intent && parsed.intent.startsWith('query_')) {
-      const answer = buildQueryAnswer(parsed.intent, state.entries, parsed.site);
+    if (isQueryIntent(parsed.intent) && parsed.needsClarification !== 'period_unknown') {
+      const answer = buildQueryAnswer(parsed.intent, state.entries, parsed.site, parsed.dateRange);
+      lastQueryContext = {
+        intent: parsed.intent,
+        site: parsed.site || null,
+        dateRange: parsed.dateRange || null,
+      };
       setState({
         flowState: 'answering',
         listenContext: 'utterance',
@@ -1209,6 +1360,8 @@ export function createVoiceFlowController(deps = {}) {
 
       if (reason === 'amount_missing') {
         message = t('clarify_amount_missing');
+      } else if (reason === 'period_unknown') {
+        message = t('query_period_clarify');
       } else if (reason === 'amount_multiple') {
         const candidates = parseAmounts(text).filter((c) => !c.followedByUnit);
         message = t('clarify_amount_multiple');
@@ -1477,6 +1630,7 @@ export function createVoiceFlowController(deps = {}) {
   }
 
   function resetToIdle() {
+    lastQueryContext = null;
     if (state.sessionActive) {
       setState({ answerText: '' });
       return;

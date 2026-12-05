@@ -376,6 +376,35 @@ describe('Bolti Diary - Ledger Module', () => {
     });
   });
 
+  describe('Inclusive Date Range Filter', () => {
+    it('includes both boundary dates and combines the range with the contractor filter', () => {
+      const entries = [
+        createEntry({ type: 'work', amount: 100, date: '2024-02-28', site: 'Sharma ji' }).entry,
+        createEntry({ type: 'work', amount: 200, date: '2024-02-29', site: 'शर्मा जी' }).entry,
+        createEntry({ type: 'payment', amount: 50, date: '2024-03-01', site: 'Sharma' }).entry,
+        createEntry({ type: 'work', amount: 900, date: '2024-03-02', site: 'Sharma ji' }).entry,
+        createEntry({ type: 'work', amount: 800, date: '2024-02-29', site: 'Verma ji' }).entry,
+      ];
+      const filter = {
+        site: 'Sharma ji',
+        dateRange: { start: '2024-02-29', end: '2024-03-01' },
+      };
+
+      expect(totalEarned(entries, filter)).toBe(200);
+      expect(totalReceived(entries, filter)).toBe(50);
+      expect(pending(entries, filter)).toBe(150);
+      expect(daysWorked(entries, filter)).toBe(1);
+    });
+
+    it('returns no matches for an invalid or reversed range', () => {
+      const entries = [
+        createEntry({ type: 'work', amount: 100, date: '2024-02-29' }).entry,
+      ];
+      expect(totalEarned(entries, { dateRange: { start: '2024-03-01', end: '2024-02-29' } })).toBe(0);
+      expect(totalEarned(entries, { dateRange: { start: '2024-02-29' } })).toBe(0);
+    });
+  });
+
   describe('Immutability and Sorting', () => {
     it('never mutates the original entries array on add, update, remove, or sort', () => {
       const originalEntry = createEntry({ type: 'work', amount: 400, date: '2026-11-20' }).entry;

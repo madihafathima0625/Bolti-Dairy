@@ -7,6 +7,8 @@
  * Pure JavaScript: No LLM, no network, no UI dependencies.
  */
 
+import { hasPeriodCue, resolvePeriod } from './periodResolver';
+
 // Comprehensive table of Hindi number words from 0 to 100 with common spelling variants
 const HINDI_NUMBER_WORDS = Object.freeze({
   // 0
@@ -696,11 +698,12 @@ function extractQuerySite(rawText) {
  * @param {Date | string} [options.today] Base date for relative date resolution
  * @returns {{
  *   transcript: string,
- *   intent: 'work' | 'payment' | 'advance' | 'query_earned' | 'query_received' | 'query_pending' | 'query_days' | 'unknown' | 'ambiguous',
+ *   intent: 'work' | 'payment' | 'advance' | 'query_earned' | 'query_received' | 'query_pending' | 'query_days' | 'query_last_advance' | 'query_ranking' | 'unknown' | 'ambiguous',
  *   amount: number | null,
  *   hours: number | null,
  *   date: string,
  *   site: string | null,
+ *   dateRange?: { start: string, end: string } | null,
  *   warnings: string[],
  *   needsClarification: false | string
  * }}
@@ -761,62 +764,57 @@ export function parseUtterance(text, options = {}) {
   // ----------------------------------------------------
   // 2. QUERY DETECTION
   // ----------------------------------------------------
-  const resolveQuerySite = () => site || extractQuerySite(transcript);
+  const resolveQuerySite = () => {
+    const candidate = site || extractQuerySite(transcript);
+    return candidate ? cleanQuerySiteCandidate(candidate) : null;
+  };
+  const dateRange = resolvePeriod(transcript, baseToday);
+  const needsPeriodClarification = !dateRange && hasPeriodCue(transcript);
+  const queryResult = (queryIntent, querySite = resolveQuerySite()) => ({
+    transcript,
+    intent: queryIntent,
+    amount: null,
+    hours: null,
+    date,
+    site: querySite,
+    dateRange,
+    warnings,
+    needsClarification: needsPeriodClarification ? 'period_unknown' : false
+  });
+
+  // Ranking and last-advance questions must precede the broader balance/payment intents.
+  if (
+    /(?:(?:किस|kis)\s+(?:ठेकेदार|thekedar|contractor).*(?:सबसे|ज्यादा|ज़्यादा|अधिक|sabse|zyada|most)|(?:सबसे|ज्यादा|ज़्यादा|अधिक|sabse|zyada)\s+.*(?:बाकी|baaki).*?(?:किस|kis)\s+(?:ठेकेदार|thekedar|contractor)|which\s+contractor.*(?:most|highest).*pending|who\s+owes\s+me\s+the\s+most|who\s+is\s+owed\s+the\s+most)/i.test(norm)
+  ) {
+    const candidate = resolveQuerySite();
+    const genericContractor = /^(?:ठेकेदार|thekedar|contractor)$/i.test(candidate || '');
+    return queryResult('query_ranking', genericContractor ? null : candidate);
+  }
+
+  if (
+    /(?:पिछली\s+बार.*(?:एडवांस|एडवान्स|अग्रिम|पेशगी)|(?:एडवांस|एडवान्स|अग्रिम|पेशगी).*(?:पिछली\s+बार)|pichhli?\s+baar.*advance|(?:last|pichhli?)\s+(?:time\s+)?advance|advance.*(?:last|pichhli?)\s+(?:time|baar)|what\s+was\s+my\s+last\s+advance)/i.test(norm)
+  ) {
+    return queryResult('query_last_advance');
+  }
 
   // query_earned: कितनी कमाई / कुल कमाई / kitni kamai / how much earned
   if (/(?:कितनी|कितना|कुल|kitni|kitna|total)\s*(?:कमाई|कमाया|मजदूरी|kamai|kamaya|majdoori|mazdoori|earned|earn|earnings)|(?:कमाई|कमाया|kamai|kamaya)\s*(?:कितनी|कितना|कुल|kitni|kitna|total)|how\s+much\b.*\b(?:earn|earned|earnings)/i.test(norm)) {
-    return {
-      transcript,
-      intent: 'query_earned',
-      amount: null,
-      hours: null,
-      date,
-      site: resolveQuerySite(),
-      warnings,
-      needsClarification: false
-    };
+    return queryResult('query_earned');
   }
 
   // query_received: कितने पैसे मिले / कितना मिला / kitne paise mile / how much paid or received
   if (/(?:कितने|कितना|kitne|kitna)\s*(?:पैसे|पैसा|रुपये|paise|paisa|rupaye|rupees|rs)?\s*(?:मिले|मिला|प्राप्त|दिए|दिया|mile|mila|diye|diya|received|paid)|(?:how\s+much|total)\b.*\b(?:received|receive|paid|pay)\b/i.test(norm)) {
-    return {
-      transcript,
-      intent: 'query_received',
-      amount: null,
-      hours: null,
-      date,
-      site: resolveQuerySite(),
-      warnings,
-      needsClarification: false
-    };
+    return queryResult('query_received');
   }
 
   // query_pending: कितने पैसे बाकी / बकाया / baaki / owe / pending / balance
   if (/(?:बाकी|बकाया|बचा|baaki|baki|bakaya|pending|owe|owes|owed|due|balance)/i.test(norm) && !/(?:काम किया|दिए|मिला|kaam kiya|diye|mila)/i.test(norm)) {
-    return {
-      transcript,
-      intent: 'query_pending',
-      amount: null,
-      hours: null,
-      date,
-      site: resolveQuerySite(),
-      warnings,
-      needsClarification: false
-    };
+    return queryResult('query_pending');
   }
 
   // query_days: कितने दिन काम / kitne din kaam / how many days
   if (/(?:कितने|kitne)\s+(?:दिन|din)\s*(?:काम|हाजिरी|kaam|kam)?|how\s+many\s+days\b/i.test(norm)) {
-    return {
-      transcript,
-      intent: 'query_days',
-      amount: null,
-      hours: null,
-      date,
-      site: resolveQuerySite(),
-      warnings,
-      needsClarification: false
-    };
+    return queryResult('query_days');
   }
 
   // ----------------------------------------------------

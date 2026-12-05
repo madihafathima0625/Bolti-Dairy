@@ -1143,6 +1143,123 @@ describe('useVoiceFlow — Contractor-Specific Balance Queries (Milestone 2)', (
     const earnedAnswer = buildQueryAnswer('query_earned', entries, 'METRO STATION');
     expect(earnedAnswer).toContain('₹800');
   });
+
+  it('answers period queries from inclusive selector filters and speaks the same answer', async () => {
+    const entries = [
+      createEntry({ type: 'work', amount: 500, date: '2026-11-16', site: 'Sharma ji' }).entry,
+      createEntry({ type: 'payment', amount: 100, date: '2026-11-22', site: 'शर्मा जी' }).entry,
+      createEntry({ type: 'advance', amount: 50, date: '2026-11-20', site: 'Sharma ji' }).entry,
+      createEntry({ type: 'work', amount: 900, date: '2026-11-15', site: 'Sharma ji' }).entry,
+      createEntry({ type: 'work', amount: 1200, date: '2026-11-23', site: 'Sharma ji' }).entry,
+    ];
+    const dateRange = { start: '2026-11-16', end: '2026-11-22' };
+    const { ctrl, speechOut } = setupWithEntries(entries);
+
+    await ctrl.handleTranscript('how much did I earn from Sharma ji last week');
+
+    const answer = ctrl.getState().answerText;
+    expect(totalEarned(entries, { site: 'Sharma ji', dateRange })).toBe(500);
+    expect(answer).toContain('₹500');
+    expect(answer).toContain('2026-11-16 से 2026-11-22');
+    expect(speechOut.speak).toHaveBeenLastCalledWith(answer, { lang: 'hi-IN' });
+  });
+
+  it('answers last advance and ranks siteMatch groups, ties, unnamed and unsettled balances', () => {
+    const advanceEntries = [
+      createEntry({ type: 'advance', amount: 40, date: '2026-11-16', site: 'Sharma ji' }).entry,
+      createEntry({ type: 'advance', amount: 75, date: '2026-11-20', site: 'शर्मा जी' }).entry,
+    ];
+    const rankingEntries = [
+      createEntry({ type: 'work', amount: 300, date: '2026-11-16', site: 'Sharma ji' }).entry,
+      createEntry({ type: 'work', amount: 200, date: '2026-11-17', site: 'शर्मा जी' }).entry,
+      createEntry({ type: 'work', amount: 600, date: '2026-11-18', site: 'Verma ji' }).entry,
+      createEntry({ type: 'payment', amount: 100, date: '2026-11-19', site: 'Verma ji' }).entry,
+      createEntry({ type: 'work', amount: 500, date: '2026-11-20', site: '' }).entry,
+      createEntry({ type: 'work', amount: 200, date: '2026-11-21', site: 'Settled ji' }).entry,
+      createEntry({ type: 'payment', amount: 200, date: '2026-11-22', site: 'Settled ji' }).entry,
+    ];
+
+    const advanceAnswer = buildQueryAnswer(
+      'query_last_advance',
+      advanceEntries,
+      'Sharma ji',
+      { start: '2026-11-16', end: '2026-11-22' }
+    );
+    expect(advanceAnswer).toContain('₹75');
+    expect(advanceAnswer).toContain('2026-11-16 से 2026-11-22');
+
+    const rankingAnswer = buildQueryAnswer('query_ranking', rankingEntries);
+    expect(rankingAnswer).toContain('Sharma ji');
+    expect(rankingAnswer).toContain('Verma ji');
+    expect(rankingAnswer).toContain('बिना नाम');
+    expect(rankingAnswer).toContain('₹500');
+    expect(rankingAnswer).not.toContain('Settled ji');
+
+    const emptyPeriodAnswer = buildQueryAnswer('query_pending', [], null, {
+      start: '2026-11-16',
+      end: '2026-11-22',
+    });
+    expect(emptyPeriodAnswer).toContain('इस अवधि में कोई रिकॉर्ड नहीं है');
+    expect(emptyPeriodAnswer).toContain('2026-11-16 से 2026-11-22');
+  });
+
+  it('reuses the previous query filters on conversational follow-ups', async () => {
+    const entries = [
+      createEntry({ type: 'work', amount: 500, date: '2026-11-16', site: 'Sharma ji' }).entry,
+      createEntry({ type: 'work', amount: 700, date: '2026-11-17', site: 'Verma ji' }).entry,
+      createEntry({ type: 'work', amount: 400, date: '2026-10-12', site: 'Verma ji' }).entry,
+    ];
+    const { ctrl } = setupWithEntries(entries);
+
+    await ctrl.handleTranscript('Sharma ji ki kitni kamai hui last week');
+    expect(ctrl.getState().answerText).toContain('₹500');
+    expect(ctrl.getState().answerText).toContain('2026-11-16 से 2026-11-22');
+
+    await ctrl.handleTranscript('और Verma ji से?');
+    expect(ctrl.getState().answerText).toContain('₹700');
+    expect(ctrl.getState().answerText).toContain('2026-11-16 से 2026-11-22');
+
+    await ctrl.handleTranscript('और पिछले महीने?');
+    expect(ctrl.getState().answerText).toContain('₹400');
+    expect(ctrl.getState().answerText).toContain('2026-10-01 से 2026-10-31');
+  });
+
+  it('does not apply query context to a saved entry and clears it on stop/reset', async () => {
+    const { ctrl } = setupWithEntries([
+      createEntry({ type: 'work', amount: 500, date: '2026-11-20', site: 'Sharma ji' }).entry,
+    ]);
+
+    await ctrl.handleTranscript('Sharma ji ka kitna baaki hai');
+    await ctrl.handleTranscript('आज 200 रुपये मिले');
+    expect(ctrl.getState().flowState).toBe('confirming');
+    expect(ctrl.getState().draft.site).toBe('');
+
+    ctrl.stopConversation();
+    await ctrl.handleTranscript('और पिछले महीने?');
+    expect(ctrl.getState().flowState).toBe('clarifying');
+    expect(ctrl.getState().clarification.reason).toBe('intent_unclear');
+
+    await ctrl.handleTranscript('कितने पैसे बाकी हैं');
+    ctrl.resetToIdle();
+    await ctrl.handleTranscript('और शर्मा जी से?');
+    expect(ctrl.getState().flowState).toBe('clarifying');
+    expect(ctrl.getState().clarification.reason).toBe('intent_unclear');
+  });
+
+  it('asks before answering an unsupported period and resolves it after clarification', async () => {
+    const { ctrl } = setupWithEntries([
+      createEntry({ type: 'work', amount: 500, date: '2026-11-20', site: 'Sharma ji' }).entry,
+    ]);
+
+    await ctrl.handleTranscript('how much did I earn this year');
+    expect(ctrl.getState().flowState).toBe('clarifying');
+    expect(ctrl.getState().clarification.reason).toBe('period_unknown');
+    expect(ctrl.getState().answerText).toBe('');
+
+    await ctrl.handleTranscript('पिछले महीने');
+    expect(ctrl.getState().flowState).toBe('answering');
+    expect(ctrl.getState().answerText).toContain('2026-10-01 से 2026-10-31');
+  });
 });
 
 describe('useVoiceFlow — Payment Direction Guard (Milestone 3.1)', () => {

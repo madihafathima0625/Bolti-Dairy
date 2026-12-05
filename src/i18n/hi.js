@@ -91,6 +91,15 @@ const hi = {
   query_site_pending_advance: '{site} से आपने ₹{amount} एडवांस ज़्यादा लिया है। ये आपकी आगे की कमाई से कटेगा।',
   query_site_days_answer: '{site} के यहाँ आपने {days} दिन काम किया है।',
   query_site_days_zero: '{site} के यहाँ अभी कोई काम के दिन दर्ज नहीं हैं।',
+  query_period_range: 'तारीख़: {start} से {end} तक।',
+  query_period_empty: 'इस अवधि में कोई रिकॉर्ड नहीं है।',
+  query_period_empty_site: '{site} के लिए इस अवधि में कोई रिकॉर्ड नहीं है।',
+  query_period_clarify: 'कौन सा समय? आज, कल, इस हफ्ते या पिछला महीना बताइए।',
+  query_last_advance_answer: 'आख़िरी एडवांस ₹{amount} था।',
+  query_last_advance_zero: 'अभी कोई एडवांस दर्ज नहीं है।',
+  query_ranking_answer: '{sites} से सबसे ज़्यादा ₹{amount} बाकी हैं।',
+  query_ranking_zero: 'किसी ठेकेदार का पैसा अभी बाकी नहीं है।',
+  query_site_unnamed: 'बिना नाम',
 
   /* ── Clarification questions ─────────────────────────────────── */
   clarify_missing: 'समझ नहीं आया, फिर से बोलिए',

@@ -232,11 +232,28 @@ export function removeEntry(entries = [], id) {
  * Filter supports phonetic/script/honorific contractor matching via sitesMatch.
  *
  * @param {object} entry
- * @param {{ site?: string }} [filter]
+ * @param {{ site?: string, dateRange?: { start: string, end: string } }} [filter]
  * @returns {boolean}
  */
 function matchesFilter(entry, filter) {
-  if (!filter || filter.site === undefined || filter.site === null) return true;
+  if (!filter) return true;
+
+  if (filter.dateRange !== undefined && filter.dateRange !== null) {
+    const { start, end } = filter.dateRange;
+    if (
+      typeof start !== 'string' ||
+      typeof end !== 'string' ||
+      !isValidCalendarDate(start) ||
+      !isValidCalendarDate(end) ||
+      start > end ||
+      entry.date < start ||
+      entry.date > end
+    ) {
+      return false;
+    }
+  }
+
+  if (filter.site === undefined || filter.site === null) return true;
   const targetSite = String(filter.site).trim();
   if (!targetSite) return true;
   return sitesMatch(entry.site, targetSite);
@@ -246,12 +263,18 @@ function matchesFilter(entry, filter) {
  * Filters entries by optional filter options.
  *
  * @param {Array<object>} entries
- * @param {{ site?: string }} [filter]
+ * @param {{ site?: string, dateRange?: { start: string, end: string } }} [filter]
  * @returns {Array<object>}
  */
 function filterEntries(entries = [], filter) {
   if (!Array.isArray(entries)) return [];
-  if (!filter || filter.site === undefined || filter.site === null) return entries;
+  if (
+    !filter ||
+    ((filter.site === undefined || filter.site === null) &&
+      (filter.dateRange === undefined || filter.dateRange === null))
+  ) {
+    return entries;
+  }
   return entries.filter((item) => matchesFilter(item, filter));
 }
 
@@ -259,7 +282,7 @@ function filterEntries(entries = [], filter) {
  * Total earned: Sum of all 'work' entry amounts.
  *
  * @param {Array<object>} entries
- * @param {{ site?: string }} [filter]
+ * @param {{ site?: string, dateRange?: { start: string, end: string } }} [filter]
  * @returns {number}
  */
 export function totalEarned(entries = [], filter) {
@@ -273,7 +296,7 @@ export function totalEarned(entries = [], filter) {
  * Total payments: Sum of all 'payment' entry amounts.
  *
  * @param {Array<object>} entries
- * @param {{ site?: string }} [filter]
+ * @param {{ site?: string, dateRange?: { start: string, end: string } }} [filter]
  * @returns {number}
  */
 export function totalPayments(entries = [], filter) {
@@ -287,7 +310,7 @@ export function totalPayments(entries = [], filter) {
  * Total advances: Sum of all 'advance' entry amounts.
  *
  * @param {Array<object>} entries
- * @param {{ site?: string }} [filter]
+ * @param {{ site?: string, dateRange?: { start: string, end: string } }} [filter]
  * @returns {number}
  */
 export function totalAdvances(entries = [], filter) {
@@ -302,7 +325,7 @@ export function totalAdvances(entries = [], filter) {
  * Advances are counted exactly once here.
  *
  * @param {Array<object>} entries
- * @param {{ site?: string }} [filter]
+ * @param {{ site?: string, dateRange?: { start: string, end: string } }} [filter]
  * @returns {number}
  */
 export function totalReceived(entries = [], filter) {
@@ -315,7 +338,7 @@ export function totalReceived(entries = [], filter) {
  * or negative (advance exceeds earned wages).
  *
  * @param {Array<object>} entries
- * @param {{ site?: string }} [filter]
+ * @param {{ site?: string, dateRange?: { start: string, end: string } }} [filter]
  * @returns {number}
  */
 export function pending(entries = [], filter) {
@@ -327,7 +350,7 @@ export function pending(entries = [], filter) {
  * Two work entries on the same date count as 1 day worked.
  *
  * @param {Array<object>} entries
- * @param {{ site?: string }} [filter]
+ * @param {{ site?: string, dateRange?: { start: string, end: string } }} [filter]
  * @returns {number}
  */
 export function daysWorked(entries = [], filter) {
@@ -372,7 +395,7 @@ export function sortedByDateDesc(entries = []) {
  * }
  *
  * @param {Array<object>} entries
- * @param {{ site?: string }} [filter]
+ * @param {{ site?: string, dateRange?: { start: string, end: string } }} [filter]
  * @returns {{ amount: number, state: 'owed_to_worker' | 'settled' | 'advance_outstanding', rawAmount: number }}
  */
 export function pendingStatus(entries = [], filter) {
