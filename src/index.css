@@ -56,12 +56,15 @@ html, body {
 .app-container {
   width: 100%;
   max-width: 440px;
+  height: 100vh;
+  height: 100dvh;
   min-height: 100vh;
   background-color: var(--bg-primary);
   display: flex;
   flex-direction: column;
   position: relative;
-  padding-bottom: 84px; /* Space for fixed bottom navigation */
+  overflow: hidden;
+  padding-bottom: 152px; /* Space for fixed microphone and bottom navigation */
 }
 
 /* Header */
@@ -174,10 +177,18 @@ html, body {
 
 /* Main Content Body */
 .main-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px 16px 20px 16px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
+}
+
+.home-main-content {
+  gap: 12px;
 }
 
 /* Voice Recording Hero Section */
@@ -649,6 +660,44 @@ html, body {
   justify-content: space-around;
   padding: 0 10px;
   z-index: 30;
+}
+
+.floating-mic-dock {
+  position: fixed;
+  bottom: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 31;
+  width: min(440px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.floating-mic-dock .mic-pulse-ring {
+  pointer-events: auto;
+}
+
+.floating-mic-dock .mic-pulse-ring::before {
+  width: 72px;
+  height: 72px;
+  border-width: 3px;
+}
+
+.main-mic-button.floating-mic-button {
+  min-width: 60px;
+  min-height: 60px;
+  width: 60px;
+  height: 60px;
+  border-width: 3px;
+  outline-width: 2px;
+  box-shadow: 0 3px 8px rgba(38, 28, 23, 0.2);
+}
+
+.main-mic-button.floating-mic-button svg {
+  width: 28px;
+  height: 28px;
 }
 
 .nav-tab-btn {
@@ -1128,7 +1177,7 @@ html, body {
 .history-screen {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .history-filter-card,
@@ -1274,13 +1323,13 @@ html, body {
 .history-groups {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
 }
 
 .history-date-group {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .history-date-heading {
@@ -1295,17 +1344,17 @@ html, body {
 .history-items-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .history-row-card {
   background-color: var(--card-bg);
   border: 2px solid var(--border-color);
   border-radius: var(--radius-md);
-  padding: 14px 14px 10px;
+  padding: 12px 12px 10px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .history-row-top {
@@ -1454,17 +1503,17 @@ html, body {
 .statement-screen {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .statement-header-card {
   background-color: var(--card-bg);
   border: 2px solid var(--border-color);
   border-radius: var(--radius-md);
-  padding: 16px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .statement-header-top {
@@ -1496,7 +1545,7 @@ html, body {
   background-color: var(--card-bg);
   border: 2px solid var(--border-color);
   border-radius: var(--radius-md);
-  padding: 16px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1562,13 +1611,13 @@ html, body {
   background-color: var(--pink-tint);
   color: var(--deep-plum);
   font-weight: 700;
-  padding: 10px 10px;
+  padding: 8px 10px;
   text-align: left;
   border-bottom: 1.5px solid var(--border-color);
 }
 
 .statement-table td {
-  padding: 10px 10px;
+  padding: 8px 10px;
   border-bottom: 1px solid var(--border-color);
   color: var(--text-main);
   vertical-align: top;
@@ -1606,7 +1655,21 @@ html, body {
     background: var(--card-bg) !important;
   }
 
+  .app-container {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    padding-bottom: 0;
+  }
+
+  .main-content {
+    flex: none;
+    min-height: 0;
+    overflow: visible;
+  }
+
   .bottom-nav,
+  .floating-mic-dock,
   .app-header,
   .notice-banner,
   .error-banner,

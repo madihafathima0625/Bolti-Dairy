@@ -25,13 +25,36 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     expect(screen.getByText('हिंदी')).toBeInTheDocument();
   });
 
-  it('renders the prominent microphone button and collapsible examples', () => {
+  it('renders the shared floating microphone and collapsible examples', () => {
     render(<App />);
-    expect(screen.getByText('साथी से बोलें')).toBeInTheDocument();
+    expect(screen.getByTestId('global-mic-button')).toBeInTheDocument();
     const toggle = screen.getByRole('button', { name: 'उदाहरण' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('explains the typed fallback when speech input is unavailable outside Home', () => {
+    vi.spyOn(speechInput, 'isSupported').mockReturnValue(false);
+    render(<App />);
+
+    expect(screen.getByTestId('global-mic-button')).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('काम का इतिहास'));
+
+    expect(screen.getByTestId('error-banner')).toHaveTextContent(
+      'होम पर जाकर टाइप से दर्ज करें।'
+    );
+  });
+
+  it('starts the existing voice flow from the History tab', async () => {
+    vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
+    const start = vi.spyOn(speechInput, 'start').mockReturnValue(true);
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
+    fireEvent.click(screen.getByLabelText('काम का इतिहास'));
+    fireEvent.click(screen.getByTestId('global-mic-button'));
+
+    await waitFor(() => expect(start).toHaveBeenCalled());
   });
 
   it('renders the three financial summary tiles and empty state initially', () => {
@@ -53,17 +76,20 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
 
   it('renders bottom navigation and switches tabs cleanly', () => {
     render(<App />);
+    const sharedMic = screen.getByTestId('global-mic-button');
     const historyTab = screen.getByLabelText('काम का इतिहास');
     fireEvent.click(historyTab);
     expect(screen.getByText(/काम और भुगतान का इतिहास/i)).toBeInTheDocument();
+    expect(screen.getByTestId('global-mic-button')).toBe(sharedMic);
 
     const statementTab = screen.getByLabelText('खाता पर्ची और हिसाब');
     fireEvent.click(statementTab);
     expect(screen.getByText(/मज़दूरी विवरण/i)).toBeInTheDocument();
+    expect(screen.getByTestId('global-mic-button')).toBe(sharedMic);
 
     const homeTab = screen.getByLabelText('होम स्क्रीन');
     fireEvent.click(homeTab);
-    expect(screen.getByText('साथी से बोलें')).toBeInTheDocument();
+    expect(screen.getByTestId('global-mic-button')).toBe(sharedMic);
   });
 
   it('a second tap on the same speaker within 300 ms does not repeat speech', () => {

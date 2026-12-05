@@ -3,17 +3,17 @@ import { t } from '../i18n';
 import { MicSvgIcon, SpeakerIcon, CheckIcon } from './Icons';
 
 export const MicButton = ({
+  variant = 'hero',
   flowState = 'idle',
   isSpeaking = false,
   speakingText = '',
   interimText = '',
   recognizedText = '',
   draft = null,
+  speechSupported = true,
   onMicClick,
   disabled = false,
 }) => {
-  const [showExamples, setShowExamples] = useState(false);
-
   const isListening = flowState === 'listening';
   const isProcessing = flowState === 'processing';
   const isConfirming = flowState === 'confirming' && draft;
@@ -25,6 +25,31 @@ export const MicButton = ({
     labelText = t('mic_listening');
   } else if (isProcessing) {
     labelText = t('mic_processing');
+  }
+
+  if (variant === 'floating') {
+    const accessibleLabel = speechSupported
+      ? labelText
+      : t('mic_unavailable');
+
+    return (
+      <div className="floating-mic-dock" data-testid="global-mic-dock">
+        <div className={`mic-pulse-ring ${isListening || isSpeaking ? 'is-listening' : ''}`}>
+          <button
+            type="button"
+            className={`main-mic-button floating-mic-button ${isListening || isSpeaking ? 'is-listening' : ''} ${isProcessing ? 'is-processing' : ''}`}
+            onClick={onMicClick}
+            disabled={disabled || isProcessing || !speechSupported}
+            aria-label={accessibleLabel}
+            aria-pressed={isListening || isSpeaking}
+            title={accessibleLabel}
+            data-testid="global-mic-button"
+          >
+            <MicSvgIcon size={28} />
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -86,23 +111,31 @@ export const MicButton = ({
         </p>
       )}
 
-      <div className="examples-collapsible">
-        <button
-          type="button"
-          className="examples-toggle-btn"
-          aria-expanded={showExamples}
-          onClick={() => setShowExamples((v) => !v)}
-        >
-          {t('mic_examples_toggle')}
-        </button>
-        {showExamples && (
-          <div className="voice-helper-card">
-            <p className="voice-examples">
-              {t('mic_example_1')} • {t('mic_example_2')} • {t('mic_example_3')}
-            </p>
-          </div>
-        )}
-      </div>
+      <MicExamples />
     </section>
+  );
+};
+
+export const MicExamples = () => {
+  const [showExamples, setShowExamples] = useState(false);
+
+  return (
+    <div className="examples-collapsible">
+      <button
+        type="button"
+        className="examples-toggle-btn"
+        aria-expanded={showExamples}
+        onClick={() => setShowExamples((value) => !value)}
+      >
+        {t('mic_examples_toggle')}
+      </button>
+      {showExamples && (
+        <div className="voice-helper-card">
+          <p className="voice-examples">
+            {t('mic_example_1')} • {t('mic_example_2')} • {t('mic_example_3')}
+          </p>
+        </div>
+      )}
+    </div>
   );
 };

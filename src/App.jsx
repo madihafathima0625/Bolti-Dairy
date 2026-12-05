@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { Header } from './components/Header';
-import { MicButton } from './components/MicButton';
+import { MicButton, MicExamples } from './components/MicButton';
 import { FinancialSummary } from './components/FinancialSummary';
 import { RecentActivity } from './components/RecentActivity';
 import { BottomNav } from './components/BottomNav';
@@ -97,6 +97,7 @@ export const App = () => {
     flowState,
     isSpeaking,
     speakingText,
+    speechSupported,
     persistent,
     noHindiVoice,
     showTypedFallback,
@@ -215,7 +216,28 @@ export const App = () => {
         </div>
       )}
 
-      <main className="main-content">
+      <main className={`main-content ${activeTab === 'home' ? 'home-main-content' : ''}`}>
+        {activeTab !== 'home' && (!speechSupported || errorText) && (
+          <div className="error-banner" role="alert" data-testid="error-banner">
+            <p>{speechSupported ? errorText : t('error_unsupported_elsewhere')}</p>
+          </div>
+        )}
+        {isSpeaking && speakingText && (
+          <div className="interim-transcript-box" role="status" aria-live="polite" data-testid="speaking-text">
+            {speakingText}
+          </div>
+        )}
+        {flowState === 'listening' && interimText && (
+          <div className="interim-transcript-box" role="status" aria-live="polite">
+            {interimText}
+          </div>
+        )}
+        {lastFinalTranscript && (
+          <p className="heard-transcript" data-testid="heard-transcript">
+            <span>{t('heard_text_label')}</span> {lastFinalTranscript}
+          </p>
+        )}
+
         {activeTab === 'home' && (
           <>
             {showPrivacyNotice && (
@@ -239,68 +261,7 @@ export const App = () => {
               <PictureGuide onDismiss={handleDismissGuide} />
             )}
 
-            <MicButton
-              flowState={flowState}
-              isSpeaking={isSpeaking}
-              speakingText={speakingText}
-              interimText={interimText}
-              recognizedText={lastFinalTranscript}
-              draft={draft}
-              onMicClick={handlePartnerMicTap}
-            />
-
-            <section className="quick-ask-section" aria-label={t('quick_ask_title')}>
-              <h2 className="section-title">{t('quick_ask_title')}</h2>
-              <button
-                type="button"
-                className="quick-ask-button quick-ask-primary"
-                onClick={() => submitTypedText(t('quick_ask_pending'))}
-              >
-                <PendingIcon size={24} />
-                <span>{t('quick_ask_pending')}</span>
-              </button>
-              <div className="quick-ask-secondary">
-                <button
-                  type="button"
-                  className="quick-ask-button"
-                  onClick={() => submitTypedText(t('quick_ask_earned'))}
-                >
-                  <WorkIcon size={22} />
-                  <span>{t('quick_ask_earned')}</span>
-                </button>
-                <button
-                  type="button"
-                  className="quick-ask-button"
-                  onClick={() => submitTypedText(t('quick_ask_received'))}
-                >
-                  <PaymentIcon size={22} />
-                  <span>{t('quick_ask_received')}</span>
-                </button>
-              </div>
-              <div className="quick-ask-secondary">
-                <button
-                  type="button"
-                  className="quick-ask-button"
-                  onClick={() => setActiveTab('history')}
-                >
-                  <PendingIcon size={22} />
-                  <span>{t('quick_ask_last')}</span>
-                </button>
-                <button
-                  type="button"
-                  className="quick-ask-button"
-                  onClick={() => {
-                    setHistoryPeriod('today');
-                    setActiveTab('history');
-                  }}
-                >
-                  <WorkIcon size={22} />
-                  <span>{t('quick_ask_today')}</span>
-                </button>
-              </div>
-            </section>
-
-            {errorText && (
+            {errorText && activeTab === 'home' && (
               <div className="error-banner" role="alert" data-testid="error-banner">
                 <p>{errorText}</p>
               </div>
@@ -407,6 +368,59 @@ export const App = () => {
             )}
 
             <FinancialSummary summary={summary} pendingInfo={pendingInfo} />
+            <MicExamples />
+
+            <section className="quick-ask-section" aria-label={t('quick_ask_title')}>
+              <h2 className="section-title">{t('quick_ask_title')}</h2>
+              <button
+                type="button"
+                className="quick-ask-button quick-ask-primary"
+                onClick={() => submitTypedText(t('quick_ask_pending'))}
+              >
+                <PendingIcon size={24} />
+                <span>{t('quick_ask_pending')}</span>
+              </button>
+              <div className="quick-ask-secondary">
+                <button
+                  type="button"
+                  className="quick-ask-button"
+                  onClick={() => submitTypedText(t('quick_ask_earned'))}
+                >
+                  <WorkIcon size={22} />
+                  <span>{t('quick_ask_earned')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="quick-ask-button"
+                  onClick={() => submitTypedText(t('quick_ask_received'))}
+                >
+                  <PaymentIcon size={22} />
+                  <span>{t('quick_ask_received')}</span>
+                </button>
+              </div>
+              <div className="quick-ask-secondary">
+                <button
+                  type="button"
+                  className="quick-ask-button"
+                  onClick={() => setActiveTab('history')}
+                >
+                  <PendingIcon size={22} />
+                  <span>{t('quick_ask_last')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="quick-ask-button"
+                  onClick={() => {
+                    setHistoryPeriod('today');
+                    setActiveTab('history');
+                  }}
+                >
+                  <WorkIcon size={22} />
+                  <span>{t('quick_ask_today')}</span>
+                </button>
+              </div>
+            </section>
+
             <RecentActivity records={sortedEntries} />
           </>
         )}
@@ -440,6 +454,17 @@ export const App = () => {
         )}
       </main>
 
+      <MicButton
+        variant="floating"
+        flowState={flowState}
+        isSpeaking={isSpeaking}
+        speakingText={speakingText}
+        interimText={interimText}
+        recognizedText={lastFinalTranscript}
+        draft={draft}
+        speechSupported={speechSupported}
+        onMicClick={handlePartnerMicTap}
+      />
       <BottomNav activeTab={activeTab} onTabChange={handleTabChange} />
     </div>
   );
