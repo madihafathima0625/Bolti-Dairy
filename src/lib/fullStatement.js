@@ -2,6 +2,7 @@ import {
   totalEarned,
   totalPayments,
   totalAdvances,
+  totalReceived,
   daysWorked,
   pendingStatus,
   sortedByDateDesc,
@@ -54,6 +55,10 @@ function getDataRange(entries) {
   return { start: dates[0], end: dates[dates.length - 1] };
 }
 
+function splitSentences(text) {
+  return text.match(/[^।!?]+[।!?]?/g)?.map((part) => part.trim()).filter(Boolean) || [];
+}
+
 export function buildFullStatementSummary(entries = [], { site = '', dateRange = null } = {}) {
   const list = Array.isArray(entries) ? entries : [];
   const cleanSite = typeof site === 'string' ? site.trim() : '';
@@ -69,35 +74,51 @@ export function buildFullStatementSummary(entries = [], { site = '', dateRange =
   const totalEarnedAmount = totalEarned(list, filter);
   const totalPaymentsAmount = totalPayments(list, filter);
   const totalAdvancesAmount = totalAdvances(list, filter);
+  const totalReceivedAmount = totalReceived(list, filter);
   const balance = pendingStatus(list, filter);
   const workDays = daysWorked(list, filter);
   const lastPaymentDate = scopedEntries.find((entry) => entry.type === 'payment')?.date || null;
   const coveredRange = range || getDataRange(scopedEntries);
   const hasRecords = scopedEntries.length > 0;
+  const rangeText = coveredRange
+    ? `${formatDate(coveredRange.start)} से ${formatDate(coveredRange.end)}`
+    : null;
 
-  let spokenText;
+  let header;
+  if (cleanSite) {
+    header = rangeText
+      ? t('full_statement_header_site', { site: cleanSite, range: rangeText })
+      : t('full_statement_header_site_all_time', { site: cleanSite });
+  } else {
+    header = rangeText
+      ? t('full_statement_header_all', { range: rangeText })
+      : t('full_statement_header_all_time');
+  }
+
+  const spokenParts = [header];
   if (!hasRecords) {
     const emptyKey = cleanSite
       ? range ? 'full_statement_empty_site_period' : 'full_statement_empty_site'
       : range ? 'full_statement_empty_period' : 'full_statement_empty_all';
-    spokenText = `${t(emptyKey, { site: cleanSite })} ${t('full_statement_disclaimer')}`;
+    spokenParts.push(t(emptyKey, { site: cleanSite }));
+    spokenParts.push(t('full_statement_disclaimer'));
+    spokenParts.push(t('full_statement_offer'));
   } else {
-    const rangeText = coveredRange
-      ? `${formatDate(coveredRange.start)} से ${formatDate(coveredRange.end)}`
-      : t('full_statement_range_unknown');
-    spokenText = t('full_statement_summary', {
-      days: workDays,
-      earned: totalEarnedAmount,
-      payments: totalPaymentsAmount,
-      advances: totalAdvancesAmount,
-      balance: getBalanceText(balance),
-      lastPayment: lastPaymentDate
-        ? formatDate(lastPaymentDate)
-        : t('full_statement_no_payment'),
-      range: rangeText,
-      disclaimer: t('full_statement_disclaimer'),
-    });
+    spokenParts.push(t('full_statement_earned', { amount: totalEarnedAmount }));
+    spokenParts.push(t('full_statement_received', { amount: totalReceivedAmount }));
+    if (totalAdvancesAmount > 0) {
+      spokenParts.push(t('full_statement_advances', { amount: totalAdvancesAmount }));
+    }
+    spokenParts.push(...splitSentences(getBalanceText(balance)));
+    spokenParts.push(t('full_statement_days', { days: workDays }));
+    if (lastPaymentDate) {
+      spokenParts.push(t('full_statement_last_payment', { date: formatDate(lastPaymentDate) }));
+    }
+    spokenParts.push(t('full_statement_disclaimer'));
+    spokenParts.push(t('full_statement_offer'));
   }
+
+  const spokenText = spokenParts.join(' ');
 
   return {
     site: cleanSite || null,
@@ -107,10 +128,12 @@ export function buildFullStatementSummary(entries = [], { site = '', dateRange =
     totalEarned: totalEarnedAmount,
     totalPayments: totalPaymentsAmount,
     totalAdvances: totalAdvancesAmount,
+    totalReceived: totalReceivedAmount,
     balance,
     lastPaymentDate,
     entries: scopedEntries,
     hasRecords,
+    spokenParts,
     spokenText,
   };
 }

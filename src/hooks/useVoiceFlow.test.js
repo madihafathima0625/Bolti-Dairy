@@ -1347,7 +1347,11 @@ describe('useVoiceFlow — Full Hisaab (Milestone 9)', () => {
     clearMemoryStore();
   });
 
-  function setupFullStatement(entries, speechOutput = makeMockSpeechOutput()) {
+  function setupFullStatement(
+    entries,
+    speechOutput = makeMockSpeechOutput(),
+    { autoListen = false, echoDelayMs = 0 } = {}
+  ) {
     saveEntries(entries);
     const speechIn = makeMockSpeechInput({ supported: true });
     const ctrl = createVoiceFlowController({
@@ -1355,9 +1359,9 @@ describe('useVoiceFlow — Full Hisaab (Milestone 9)', () => {
       speechOutput,
       storage: { loadEntries, saveEntries, isPersistent },
       getToday: () => '2026-11-28',
-      autoListen: false,
+      autoListen,
       noVoiceDelayMs: 0,
-      echoDelayMs: 0,
+      echoDelayMs,
     });
     createdControllers.push(ctrl);
     return { ctrl, speechIn, speechOut: speechOutput };
@@ -1375,15 +1379,91 @@ describe('useVoiceFlow — Full Hisaab (Milestone 9)', () => {
     await ctrl.handleTranscript('Sharma ji ka poora hisaab');
 
     const expected = buildFullStatementSummary(entries, { site: 'Sharma ji' });
-    const spoken = speechOut.speak.mock.calls.map(([text]) => text).join(' ');
+    const spokenParts = speechOut.speak.mock.calls.map(([text]) => text);
+    const spoken = spokenParts.join(' ');
     expect(ctrl.getState().answerText).toBe(expected.spokenText);
     expect(ctrl.getState().fullStatementActive).toBe(true);
+    expect(spokenParts).toEqual(expected.spokenParts);
     expect(spoken).toBe(expected.spokenText);
     expect(spoken).toContain('कमाई 800 रुपये');
-    expect(spoken).toContain('भुगतान 300 रुपये');
-    expect(spoken).toContain('एडवांस 100 रुपये');
+    expect(spoken).toContain('कुल 400 रुपये मिले');
+    expect(spoken).toContain('इनमें 100 रुपये एडवांस हैं');
     expect(spoken).toContain('₹400 बाकी हैं');
-    expect(spoken).toContain('1 काम के दिन');
+    expect(spoken).toContain('आपने 1 दिन काम किया।');
+  });
+
+  it('continues speaking later parts after a part reports the safety timeout', async () => {
+    vi.useFakeTimers();
+    const entries = [
+      createEntry({ type: 'work', amount: 500, date: '2026-11-20', site: 'Sharma ji' }).entry,
+    ];
+    const speechOut = makeMockSpeechOutput();
+    speechOut.speak.mockImplementationOnce(
+      () => new Promise((resolve) => {
+        setTimeout(() => resolve({ spoken: true, reason: 'timeout' }), 12000);
+      })
+    );
+    const { ctrl, speechOut: output } = setupFullStatement(entries, speechOut);
+
+    try {
+      const summaryPromise = ctrl.handleTranscript('Sharma ji ka poora hisaab');
+      expect(output.speak).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(12000);
+      await summaryPromise;
+
+      const expected = buildFullStatementSummary(entries, { site: 'Sharma ji' });
+      expect(output.speak.mock.calls.map(([text]) => text)).toEqual(expected.spokenParts);
+    } finally {
+      ctrl.stopConversation();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the session timer paused and microphone idle until the last part completes', async () => {
+    vi.useFakeTimers();
+    const entries = [
+      createEntry({ type: 'work', amount: 500, date: '2026-11-20', site: 'Sharma ji' }).entry,
+    ];
+    const speechOut = makeMockSpeechOutput();
+    const pendingSpeech = [];
+    let speechCall = 0;
+    speechOut.speak.mockImplementation((text) => {
+      speechCall += 1;
+      if (speechCall === 1) return Promise.resolve({ spoken: true });
+      return new Promise((resolve) => pendingSpeech.push({ text, resolve }));
+    });
+    const { ctrl, speechIn } = setupFullStatement(entries, speechOut);
+
+    try {
+      await ctrl.handleMicTap();
+      expect(speechIn.start).toHaveBeenCalledTimes(1);
+
+      const summaryPromise = speechIn.triggerFinal('Sharma ji ka poora hisaab');
+      const expected = buildFullStatementSummary(entries, { site: 'Sharma ji' });
+      expect(pendingSpeech).toHaveLength(1);
+      expect(speechIn.start).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(speechOut.cancel).not.toHaveBeenCalled();
+
+      for (let index = 0; index < expected.spokenParts.length; index += 1) {
+        expect(pendingSpeech[index].text).toBe(expected.spokenParts[index]);
+        pendingSpeech[index].resolve({ spoken: true });
+        if (index < expected.spokenParts.length - 1) {
+          for (let flush = 0; flush < 10 && pendingSpeech.length <= index + 1; flush += 1) {
+            await Promise.resolve();
+          }
+          expect(pendingSpeech).toHaveLength(index + 2);
+          expect(speechIn.start).toHaveBeenCalledTimes(1);
+        }
+      }
+
+      await summaryPromise;
+      expect(speechIn.start).toHaveBeenCalledTimes(2);
+    } finally {
+      ctrl.stopConversation();
+      vi.useRealTimers();
+    }
   });
 
   it('speaks no more than five newest entries after yes and stops detail on no', async () => {

@@ -4,6 +4,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { HistoryScreen } from '../components/HistoryScreen';
 import { StatementScreen } from '../components/StatementScreen';
 import { importJson, exportJson } from '../lib/storage';
+import { buildFullStatementSummary } from '../lib/fullStatement';
 import * as speechInput from '../lib/speechInput';
 import * as speechOutput from '../lib/speechOutput';
 
@@ -423,6 +424,52 @@ describe('StatementScreen', () => {
     expect(screen.getByTestId('stmt-pending-status').textContent).toContain(
       'ठेकेदार को आपको ये पैसे देने हैं'
     );
+  });
+
+  it('shows the same earned, received, and balance amounts as the spoken full statement', () => {
+    const entries = [
+      ...Array.from({ length: 6 }, (_, index) => {
+        const date = `2026-11-${String(25 + index).padStart(2, '0')}`;
+        return {
+          id: `m9-work-${index}`,
+          type: 'work',
+          amount: 500,
+          date,
+          site: 'Sharma ji',
+          note: '',
+          createdAt: `${date}T12:00:00.000Z`,
+        };
+      }),
+      {
+        id: 'm9-payment',
+        type: 'payment',
+        amount: 1500,
+        date: '2026-12-01',
+        site: 'Sharma ji',
+        note: '',
+        createdAt: '2026-12-01T12:00:00.000Z',
+      },
+      {
+        id: 'm9-advance',
+        type: 'advance',
+        amount: 500,
+        date: '2026-12-02',
+        site: 'Sharma ji',
+        note: '',
+        createdAt: '2026-12-02T12:00:00.000Z',
+      },
+    ];
+    const summary = buildFullStatementSummary(entries, { site: 'Sharma ji' });
+    render(<StatementScreen entries={entries} selectedSite="Sharma ji" />);
+    const statementAmount = (testId) =>
+      Number(screen.getByTestId(testId).textContent.replace(/[^\d]/g, ''));
+    const spokenBalance = summary.spokenParts.find((part) => part.includes('बाकी'));
+    const spokenBalanceAmount = Number(spokenBalance.match(/₹([\d,]+)/)[1].replace(/,/g, ''));
+
+    expect(statementAmount('stmt-earned')).toBe(summary.totalEarned);
+    expect(statementAmount('stmt-received')).toBe(summary.totalReceived);
+    expect(statementAmount('stmt-pending-amount')).toBe(summary.balance.amount);
+    expect(spokenBalanceAmount).toBe(statementAmount('stmt-pending-amount'));
   });
 
   it('shows the disclaimer text', () => {

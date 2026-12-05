@@ -8,6 +8,7 @@ import {
   totalEarned,
   totalPayments,
   totalAdvances,
+  totalReceived,
   daysWorked,
   pendingStatus,
 } from './ledger';
@@ -32,6 +33,7 @@ describe('full statement summary', () => {
     expect(summary.totalEarned).toBe(totalEarned(entries, { site: 'शर्मा जी' }));
     expect(summary.totalPayments).toBe(totalPayments(entries, { site: 'शर्मा जी' }));
     expect(summary.totalAdvances).toBe(totalAdvances(entries, { site: 'शर्मा जी' }));
+    expect(summary.totalReceived).toBe(totalReceived(entries, { site: 'शर्मा जी' }));
     expect(summary.balance).toEqual(pendingStatus(entries, { site: 'शर्मा जी' }));
     expect(summary).toMatchObject({
       workDays: 2,
@@ -92,8 +94,8 @@ describe('full statement summary', () => {
       dateRange: { start: '2026-11-01', end: '2026-11-02' },
       coveredRange: { start: '2026-11-01', end: '2026-11-02' },
     });
-    expect(summary.spokenText).toContain('आखिरी भुगतान:');
-    expect(summary.spokenText).toContain('अवधि:');
+    expect(summary.spokenText).toContain('आखिरी भुगतान 2 नवंबर 2026 को मिला।');
+    expect(summary.spokenText).toContain('Sharma ji का हिसाब 1 नवंबर 2026 से 2 नवंबर 2026 तक।');
   });
 
   it('returns no-records text for an empty period or unknown contractor without inventing totals', () => {
@@ -111,6 +113,120 @@ describe('full statement summary', () => {
     expect(unknownSite.spokenText).toContain('Unknown ji के लिए कोई रिकॉर्ड नहीं है');
   });
 
+  it.each([
+    {
+      label: 'work only',
+      entries: [entry('work', 500, '2026-11-01', 'शर्मा जी')],
+      options: { site: 'शर्मा जी' },
+      expected: [
+        'शर्मा जी का हिसाब',
+        'कुल कमाई 500 रुपये।',
+        'आपको कुल 0 रुपये मिले।',
+        'आपके ₹500 बाकी हैं।',
+        'ठेकेदार को आपको ये पैसे देने हैं।',
+        'आपने 1 दिन काम किया।',
+        'ये आपके अपने दर्ज रिकॉर्ड हैं, किसी ने इनकी जाँच नहीं की।',
+        'तारीख़ वार बताऊँ?',
+      ],
+    },
+    {
+      label: 'work, payment, and advance',
+      entries: [
+        entry('work', 800, '2026-11-01', 'शर्मा जी'),
+        entry('payment', 500, '2026-11-02', 'शर्मा जी'),
+        entry('advance', 300, '2026-11-03', 'शर्मा जी'),
+      ],
+      options: { site: 'शर्मा जी' },
+      expected: [
+        'शर्मा जी का हिसाब',
+        'कुल कमाई 800 रुपये।',
+        'आपको कुल 800 रुपये मिले।',
+        'इनमें 300 रुपये एडवांस हैं।',
+        'हिसाब पूरा है।',
+        'कोई पैसा बाकी नहीं।',
+        'आपने 1 दिन काम किया।',
+        'आखिरी भुगतान 2 नवंबर 2026 को मिला।',
+        'ये आपके अपने दर्ज रिकॉर्ड हैं, किसी ने इनकी जाँच नहीं की।',
+        'तारीख़ वार बताऊँ?',
+      ],
+    },
+    {
+      label: 'advance outstanding',
+      entries: [
+        entry('work', 500, '2026-11-01'),
+        entry('payment', 100, '2026-11-02'),
+        entry('advance', 600, '2026-11-03'),
+      ],
+      options: {},
+      expected: [
+        'कुल कमाई 500 रुपये।',
+        'आपको कुल 700 रुपये मिले।',
+        'इनमें 600 रुपये एडवांस हैं।',
+        'आपने ₹200 एडवांस ज़्यादा लिया है।',
+        'ये आपकी आगे की कमाई से कटेगा।',
+        'आपने 1 दिन काम किया।',
+        'आखिरी भुगतान 2 नवंबर 2026 को मिला।',
+        'ये आपके अपने दर्ज रिकॉर्ड हैं, किसी ने इनकी जाँच नहीं की।',
+        'तारीख़ वार बताऊँ?',
+      ],
+    },
+    {
+      label: 'settled balance',
+      entries: [
+        entry('work', 500, '2026-11-01'),
+        entry('payment', 300, '2026-11-02'),
+        entry('advance', 200, '2026-11-03'),
+      ],
+      options: {},
+      expected: [
+        'कुल कमाई 500 रुपये।',
+        'आपको कुल 500 रुपये मिले।',
+        'इनमें 200 रुपये एडवांस हैं।',
+        'हिसाब पूरा है।',
+        'कोई पैसा बाकी नहीं।',
+        'आपने 1 दिन काम किया।',
+        'आखिरी भुगतान 2 नवंबर 2026 को मिला।',
+        'ये आपके अपने दर्ज रिकॉर्ड हैं, किसी ने इनकी जाँच नहीं की।',
+        'तारीख़ वार बताऊँ?',
+      ],
+    },
+    {
+      label: 'empty period',
+      entries: [entry('work', 500, '2026-11-01')],
+      options: { dateRange: { start: '2026-10-01', end: '2026-10-31' } },
+      expected: [
+        'आपका हिसाब',
+        'इस अवधि में कोई रिकॉर्ड नहीं है।',
+        'ये आपके अपने दर्ज रिकॉर्ड हैं, किसी ने इनकी जाँच नहीं की।',
+        'तारीख़ वार बताऊँ?',
+      ],
+    },
+    {
+      label: 'unknown contractor',
+      entries: [entry('work', 500, '2026-11-01', 'Verma ji')],
+      options: { site: 'शर्मा जी' },
+      expected: [
+        'शर्मा जी का हिसाब अब तक।',
+        'शर्मा जी के लिए कोई रिकॉर्ड नहीं है।',
+        'ये आपके अपने दर्ज रिकॉर्ड हैं, किसी ने इनकी जाँच नहीं की।',
+        'तारीख़ वार बताऊँ?',
+      ],
+    },
+  ])('speaks ordered, short parts for $label', ({ entries, options, expected }) => {
+    const summary = buildFullStatementSummary(entries, options);
+    const positions = expected.map((fragment) =>
+      summary.spokenParts.findIndex((part) => part.includes(fragment))
+    );
+
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    expect(summary.spokenText).toBe(summary.spokenParts.join(' '));
+    expect(summary.spokenParts.every((part) => part.trim().split(/\s+/).length <= 15)).toBe(true);
+    if (!summary.hasRecords) {
+      expect(summary.spokenParts.some((part) => /(?:\d+ रुपये|₹\d+)/.test(part))).toBe(false);
+    }
+  });
+
   it('reports at most five newest entries followed by the older-entry count', () => {
     const entries = Array.from({ length: 7 }, (_, index) => (
       entry('work', (index + 1) * 100, `2026-11-${String(index + 1).padStart(2, '0')}`)
@@ -126,7 +242,7 @@ describe('full statement summary', () => {
     expect(details).toContain('पूरी सूची स्क्रीन पर है');
   });
 
-  it('keeps all summary and detail wording neutral and ends each summary with the disclaimer', () => {
+  it('keeps wording neutral with the disclaimer immediately before the final offer', () => {
     const summary = buildFullStatementSummary([
       entry('work', 500, '2026-11-01'),
       entry('payment', 200, '2026-11-02'),
@@ -135,8 +251,14 @@ describe('full statement summary', () => {
     const detail = buildFullStatementDetails(summary);
     const forbidden = /\b(?:verified|proof|evidence|cheated|underpaid)\b/i;
 
-    expect(summary.spokenText).toMatch(/ये आपके अपने दर्ज रिकॉर्ड हैं; किसी ने इनकी जाँच नहीं की है।$/);
-    expect(empty.spokenText).toMatch(/ये आपके अपने दर्ज रिकॉर्ड हैं; किसी ने इनकी जाँच नहीं की है।$/);
+    expect(summary.spokenParts.at(-2)).toBe(
+      'ये आपके अपने दर्ज रिकॉर्ड हैं, किसी ने इनकी जाँच नहीं की।'
+    );
+    expect(summary.spokenParts.at(-1)).toBe('तारीख़ वार बताऊँ?');
+    expect(empty.spokenParts.at(-2)).toBe(
+      'ये आपके अपने दर्ज रिकॉर्ड हैं, किसी ने इनकी जाँच नहीं की।'
+    );
+    expect(empty.spokenParts.at(-1)).toBe('तारीख़ वार बताऊँ?');
     expect(`${summary.spokenText} ${empty.spokenText} ${detail}`).not.toMatch(forbidden);
   });
 });

@@ -587,13 +587,13 @@ export function createVoiceFlowController(deps = {}) {
     }
   }
 
-  async function speakTextInParts(text, { listenAfter = false, context = 'utterance' } = {}) {
-    const parts = typeof text === 'string'
-      ? text.match(/[^।!?]+[।!?]?/g)?.map((part) => part.trim()).filter(Boolean) || []
-      : [];
-    if (parts.length === 0) {
-      return speakAndMaybeListen(text, { listenAfter, context });
-    }
+  async function speakTextInParts(textOrParts, { listenAfter = false, context = 'utterance' } = {}) {
+    const parts = Array.isArray(textOrParts)
+      ? textOrParts.map((part) => (typeof part === 'string' ? part.trim() : '')).filter(Boolean)
+      : typeof textOrParts === 'string'
+        ? textOrParts.match(/[^।!?]+[।!?]?/g)?.map((part) => part.trim()).filter(Boolean) || []
+        : [];
+    if (parts.length === 0) return { spoken: false };
 
     const myEpoch = epoch;
     let result = { spoken: false };
@@ -1424,7 +1424,8 @@ export function createVoiceFlowController(deps = {}) {
         site: parsed.site,
         dateRange: parsed.dateRange,
       });
-      pendingFullStatement = summary.hasRecords ? summary : null;
+      clearSessionSilenceTimer();
+      pendingFullStatement = summary;
       lastQueryContext = {
         intent: parsed.intent,
         site: parsed.site || null,
@@ -1439,7 +1440,11 @@ export function createVoiceFlowController(deps = {}) {
         warnings: [],
         clarification: null,
       });
-      await speakTextInParts(summary.spokenText, { listenAfter: summary.hasRecords });
+      const summaryEpoch = epoch;
+      await speakTextInParts(summary.spokenParts, { listenAfter: true });
+      if (!summary.hasRecords && summaryEpoch === epoch && state.sessionActive) {
+        armSessionSilenceTimer();
+      }
       return;
     }
 
