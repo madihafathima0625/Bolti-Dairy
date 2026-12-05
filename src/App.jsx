@@ -101,6 +101,7 @@ export const App = () => {
     noHindiVoice,
     showTypedFallback,
     interimText,
+    lastFinalTranscript,
     draft,
     warnings,
     clarification,
@@ -242,6 +243,7 @@ export const App = () => {
               isSpeaking={isSpeaking}
               speakingText={speakingText}
               interimText={interimText}
+              recognizedText={lastFinalTranscript}
               draft={draft}
               onMicClick={handlePartnerMicTap}
             />

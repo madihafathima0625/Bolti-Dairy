@@ -230,7 +230,7 @@ No real secrets or API credentials are required to run the current application.
 
 ## 🧪 Testing
 
-The project includes **477 automated tests across 14 files** using Vitest (running in jsdom with mocked Web Speech APIs).
+The project includes **486 automated tests across 14 files** using Vitest (running in jsdom with mocked Web Speech APIs).
 
 Run the test suite:
 

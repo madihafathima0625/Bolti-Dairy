@@ -30,6 +30,7 @@ const hi = {
   mic_example_2: '"शर्मा जी ने 300 रुपये दिए"',
   mic_example_3: '"कितने पैसे बाकी हैं?"',
   mic_tap_to_stop: 'फिर से टैप करें — रोकने के लिए',
+  heard_text_label: 'ऐप ने यह सुना:',
   privacy_mic_notice: 'आवाज़ पहचानने के लिए आपका ब्राउज़र आपकी आवाज़ इंटरनेट पर भेज सकता है। आपका हिसाब सिर्फ़ इस फोन में रहता है।',
   privacy_notice_dismiss: 'आगे बढ़ें',
 
@@ -37,6 +38,8 @@ const hi = {
   type_input_placeholder: 'यहाँ टाइप करें…',
   type_input_send: 'भेजें',
   type_input_hint: 'आवाज़ नहीं? टाइप करके भी दर्ज कर सकते हैं।',
+  recognition_retry_example: 'समझ नहीं आया। कहें: आज 350 रुपये काम किया।',
+  typed_fallback_offer: 'आवाज़ साफ़ नहीं समझी। नीचे टाइप करके भी दर्ज कर सकते हैं।',
 
   /* ── Confirmation card ───────────────────────────────────────── */
   confirm_title_work: 'काम दर्ज होगा',

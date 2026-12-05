@@ -13,6 +13,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   normalize,
+  normalizeRecognitionText,
   parseUtterance,
   parseConfirmation,
   parseAmounts,
@@ -44,7 +45,6 @@ const VISIBLE_WARNINGS = new Set([
   'possible_duplicate',
 ]);
 
-const MAX_SILENCE_RETRIES = 2;
 const SESSION_SILENCE_MS = 20000;
 const SPEECH_RECOGNITION_ECHO_DELAY_MS = 400;
 const NO_VOICE_RETRY_DELAY_MS = 500;
@@ -482,6 +482,8 @@ export function createVoiceFlowController(deps = {}) {
     speakingText: '',
     hasGreeted: false,
     silenceRetries: 0,
+    recognitionFailures: 0,
+    typedFallbackOffered: false,
     entries: initialEntries,
     persistent,
     speechSupported,
@@ -659,6 +661,8 @@ export function createVoiceFlowController(deps = {}) {
       isEditing: false,
       reaskCount: 0,
       silenceRetries: 0,
+      recognitionFailures: 0,
+      typedFallbackOffered: false,
       errorCode: null,
       errorText: '',
       sessionActive: false,
@@ -685,6 +689,27 @@ export function createVoiceFlowController(deps = {}) {
       speakingText: '',
       interimText: '',
     });
+  }
+
+  async function retryUnclearSpeech(context) {
+    const nextFailures = state.recognitionFailures + 1;
+    const offerTypedFallback = nextFailures >= 2 && !state.typedFallbackOffered;
+    setState({
+      flowState: context === 'confirm' ? 'confirming' : 'idle',
+      recognitionFailures: nextFailures,
+      ...(offerTypedFallback ? {
+        showTypedFallback: true,
+        typedFallbackOffered: true,
+      } : {}),
+      interimText: '',
+      clarification: null,
+      errorCode: null,
+      errorText: '',
+    });
+    await speakAndMaybeListen(
+      t(offerTypedFallback ? 'typed_fallback_offer' : 'recognition_retry_example'),
+      { listenAfter: true, context }
+    );
   }
 
   function startListening({ context = 'utterance' } = {}) {
@@ -722,11 +747,11 @@ export function createVoiceFlowController(deps = {}) {
         if (text) resetSessionSilenceTimer();
         setState({ interimText: text, lastInterimTranscript: text });
       },
-      onFinal: (text) => {
+      onFinal: (text, alternatives = []) => {
         if (myEpoch !== epoch || gotFinal) return;
         gotFinal = true;
         setState({ lastFinalTranscript: text });
-        return handleTranscript(text);
+        return handleTranscript(text, { alternatives });
       },
       onError: async (code) => {
         if (myEpoch !== epoch) return;
@@ -740,30 +765,9 @@ export function createVoiceFlowController(deps = {}) {
               ? 'clarifying'
               : 'idle';
 
-        if (code === 'no_speech' && state.sessionActive) {
-          const nextRetries = state.silenceRetries + 1;
-          setState({
-            flowState: fallbackState,
-            silenceRetries: nextRetries,
-            interimText: '',
-          });
-          if (nextRetries <= MAX_SILENCE_RETRIES) {
-            await speakAndMaybeListen(t('partner_silence_help'), {
-              listenAfter: true,
-              context,
-            });
-          } else if (autoListen || state.sessionActive) {
-            await waitMs(echoDelayMs);
-            if (myEpoch === epoch && !state.isSpeaking) {
-              startListening({ context });
-            }
-          }
-          return;
-        }
-
         if (code === 'no_speech') {
           // If we were listening briefly after "और कुछ?", return to idle quietly
-          if (context === 'after_save') {
+          if (context === 'after_save' && !state.sessionActive) {
             setState({
               flowState: 'idle',
               listenContext: 'utterance',
@@ -774,24 +778,32 @@ export function createVoiceFlowController(deps = {}) {
             return;
           }
 
-          if (state.silenceRetries < MAX_SILENCE_RETRIES) {
-            const nextRetries = state.silenceRetries + 1;
-            setState({
-              flowState: fallbackState,
-              silenceRetries: nextRetries,
-              interimText: '',
-            });
+          const nextFailures = state.recognitionFailures + 1;
+          const nextRetries = state.silenceRetries + 1;
+          const offerTypedFallback = nextFailures >= 2 && !state.typedFallbackOffered;
+          setState({
+            flowState: fallbackState,
+            silenceRetries: nextRetries,
+            recognitionFailures: nextFailures,
+            ...(offerTypedFallback ? {
+              showTypedFallback: true,
+              typedFallbackOffered: true,
+            } : {}),
+            interimText: '',
+          });
 
-            if (nextRetries === 1) {
-              await speakAndMaybeListen(t('partner_silence_help'), {
-                listenAfter: true,
-                context,
-              });
-            } else if (autoListen && state.speechSupported && myEpoch === epoch) {
+          if (nextFailures === 1 || offerTypedFallback) {
+            await speakAndMaybeListen(
+              t(offerTypedFallback ? 'typed_fallback_offer' : 'recognition_retry_example'),
+              { listenAfter: true, context }
+            );
+          } else if ((autoListen || state.sessionActive) && state.speechSupported && myEpoch === epoch) {
+            await waitMs(echoDelayMs);
+            if (myEpoch === epoch && !state.isSpeaking) {
               startListening({ context });
             }
-            return;
           }
+          return;
         }
 
         const keyMap = {
@@ -892,8 +904,8 @@ export function createVoiceFlowController(deps = {}) {
     });
   }
 
-  async function handleTranscript(rawText) {
-    const text = typeof rawText === 'string' ? rawText.trim() : '';
+  async function handleTranscript(rawText, { alternatives = null } = {}) {
+    let text = typeof rawText === 'string' ? rawText.trim() : '';
     if (!text) return;
 
     // Spoken stop command ends conversation immediately
@@ -1303,7 +1315,50 @@ export function createVoiceFlowController(deps = {}) {
     });
 
     const todayStr = getToday();
-    let parsed = parseUtterance(text, { today: todayStr });
+    const parseCandidate = (candidateText) => ({
+      ...parseUtterance(normalizeRecognitionText(candidateText), { today: todayStr }),
+      transcript: candidateText,
+    });
+    let parsed = parseCandidate(text);
+    const hasValidEntry = (candidate) =>
+      ['work', 'payment', 'advance'].includes(candidate.intent) &&
+      Number.isInteger(candidate.amount) &&
+      candidate.amount > 0 &&
+      !candidate.needsClarification;
+    const canTryAlternatives =
+      !hasValidEntry(parsed) &&
+      (parsed.needsClarification === 'amount_missing' ||
+        (parsed.intent === 'unknown' && parsed.needsClarification === 'intent_unclear')) &&
+      !/(?:नहीं|नही|nahi|not|didn['’]?t|never)/i.test(normalize(text));
+
+    if (canTryAlternatives && Array.isArray(alternatives)) {
+      for (const alternative of alternatives.slice(1)) {
+        const candidateText = typeof alternative?.transcript === 'string'
+          ? alternative.transcript.trim()
+          : '';
+        if (!candidateText || candidateText === text) continue;
+        const candidate = parseCandidate(candidateText);
+        if (hasValidEntry(candidate)) {
+          text = candidateText;
+          parsed = candidate;
+          setState({ lastFinalTranscript: candidateText });
+          break;
+        }
+      }
+    }
+
+    const parseFailed =
+      parsed.needsClarification === 'amount_missing' ||
+      (parsed.intent === 'unknown' && parsed.needsClarification === 'intent_unclear');
+    if (parseFailed && Array.isArray(alternatives)) {
+      await retryUnclearSpeech('utterance');
+      return;
+    }
+
+    if (parsed.intent !== 'unknown' && parsed.needsClarification !== 'amount_missing') {
+      setState({ recognitionFailures: 0, typedFallbackOffered: false });
+    }
+
     const isSaveIntent = ['work', 'payment', 'advance'].includes(parsed.intent);
     if (lastQueryContext && isQueryFollowUp(text) && !isSaveIntent) {
       if (isQueryIntent(parsed.intent)) {

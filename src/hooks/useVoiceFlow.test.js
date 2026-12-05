@@ -15,7 +15,7 @@ function makeMockSpeechInput({ supported = true } = {}) {
     stop: vi.fn(),
     abort: vi.fn(),
     triggerInterim: (text) => handlers.onInterim?.(text),
-    triggerFinal: (text) => handlers.onFinal?.(text),
+    triggerFinal: (text, alternatives) => handlers.onFinal?.(text, alternatives),
     triggerError: (code) => handlers.onError?.(code),
   };
 }
@@ -105,6 +105,78 @@ describe('useVoiceFlow / createVoiceFlowController', () => {
     expect(st.flowState).toBe('clarifying');
     expect(st.clarification.reason).toBe('amount_missing');
     expect(st.entries).toHaveLength(0);
+  });
+
+  it('uses the first clear alternative when the primary transcript is unclear', async () => {
+    const { ctrl, speechIn } = setup();
+    await ctrl.handleMicTap();
+
+    await speechIn.triggerFinal('अस्पष्ट शब्द', [
+      { transcript: 'अस्पष्ट शब्द', confidence: 0.8 },
+      { transcript: 'आज 500 रुपये काम किया', confidence: 0.6 },
+      { transcript: 'आज 700 रुपये काम किया', confidence: 0.4 },
+    ]);
+
+    expect(ctrl.getState().flowState).toBe('confirming');
+    expect(ctrl.getState().draft).toMatchObject({
+      type: 'work',
+      amount: 500,
+      transcript: 'आज 500 रुपये काम किया',
+    });
+    expect(ctrl.getState().lastFinalTranscript).toBe('आज 500 रुपये काम किया');
+  });
+
+  it('tries alternatives when the primary intent is clear but the amount is missing', async () => {
+    const { ctrl, speechIn } = setup();
+    await ctrl.handleMicTap();
+
+    await speechIn.triggerFinal('आज काम किया', [
+      { transcript: 'आज काम किया', confidence: 0.8 },
+      { transcript: 'आज 450 रुपये काम किया', confidence: 0.6 },
+    ]);
+
+    expect(ctrl.getState().flowState).toBe('confirming');
+    expect(ctrl.getState().draft.amount).toBe(450);
+  });
+
+  it('keeps a valid primary transcript even when an alternative changes its amount', async () => {
+    const { ctrl, speechIn } = setup();
+    await ctrl.handleMicTap();
+
+    await speechIn.triggerFinal('आज 350 रुपये काम किया', [
+      { transcript: 'आज 350 रुपये काम किया', confidence: 0.8 },
+      { transcript: 'आज 500 रुपये काम किया', confidence: 0.6 },
+    ]);
+
+    expect(ctrl.getState().flowState).toBe('confirming');
+    expect(ctrl.getState().draft.amount).toBe(350);
+    expect(ctrl.getState().draft.transcript).toBe('आज 350 रुपये काम किया');
+  });
+
+  it('speaks an example on the first parse failure and offers typing after the second', async () => {
+    const { ctrl, speechIn, speechOut } = setup();
+    await ctrl.handleMicTap();
+
+    await speechIn.triggerFinal('अस्पष्ट शब्द', [
+      { transcript: 'अस्पष्ट शब्द', confidence: 0.8 },
+      { transcript: 'कुछ और शब्द', confidence: 0.6 },
+      { transcript: 'आज काम किया', confidence: 0.4 },
+    ]);
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      expect.stringContaining('आज 350 रुपये काम किया'),
+      { lang: 'hi-IN' }
+    );
+    expect(ctrl.getState().showTypedFallback).toBe(false);
+
+    await speechIn.triggerFinal('अभी भी अस्पष्ट', [
+      { transcript: 'अभी भी अस्पष्ट', confidence: 0.7 },
+    ]);
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      expect.stringContaining('टाइप करके भी दर्ज कर सकते हैं'),
+      { lang: 'hi-IN' }
+    );
+    expect(ctrl.getState().showTypedFallback).toBe(true);
+    expect(ctrl.getState().typedFallbackOffered).toBe(true);
   });
 
   it('(e) cancel discards draft and saves nothing', async () => {
@@ -421,7 +493,7 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     expect(ctrl.getState().entries[0].amount).toBe(60000);
   });
 
-  it('silence gives at most two prompts and ends the session at 20 seconds', async () => {
+  it('silence gives an example and typed fallback, then ends the session at 20 seconds', async () => {
     vi.useFakeTimers();
     const { ctrl, speechIn, speechOut } = setupPartner();
 
@@ -431,7 +503,10 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
       await speechIn.triggerError('no_speech');
       await speechIn.triggerError('no_speech');
 
-      expect(speechOut.speak.mock.calls.filter(([text]) => text.includes('बोलिए, जैसे'))).toHaveLength(2);
+      const prompts = speechOut.speak.mock.calls.map(([text]) => text);
+      expect(prompts).toContain('समझ नहीं आया। कहें: आज 350 रुपये काम किया।');
+      expect(prompts).toContain('आवाज़ साफ़ नहीं समझी। नीचे टाइप करके भी दर्ज कर सकते हैं।');
+      expect(ctrl.getState().showTypedFallback).toBe(true);
       expect(ctrl.getState().sessionActive).toBe(true);
 
       await vi.advanceTimersByTimeAsync(20000);

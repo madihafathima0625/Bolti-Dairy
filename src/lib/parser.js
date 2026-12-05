@@ -144,6 +144,18 @@ export function normalize(text) {
   return s;
 }
 
+export function normalizeRecognitionText(text) {
+  if (typeof text !== 'string') return '';
+  return text
+    .replace(/\bkaam\s+kiya\b/gi, 'काम किया')
+    .replace(/\bkaam\s+ke\b/gi, 'काम के')
+    .replace(/\bkaam\s+ka\b/gi, 'काम का')
+    .replace(/\bkaam\s+ki\b/gi, 'काम की')
+    .replace(/\bkaam\b/gi, 'काम')
+    .replace(/\bmile\b/gi, 'मिले')
+    .replace(/\bdiye\b/gi, 'दिए');
+}
+
 /**
  * Checks if a token matches any Hindi number word from 0-100.
  */

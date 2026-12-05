@@ -7,6 +7,7 @@ export const MicButton = ({
   isSpeaking = false,
   speakingText = '',
   interimText = '',
+  recognizedText = '',
   draft = null,
   onMicClick,
   disabled = false,
@@ -77,6 +78,12 @@ export const MicButton = ({
         <div className="interim-transcript-box" aria-live="polite">
           <span>{interimText}</span>
         </div>
+      )}
+
+      {recognizedText && (
+        <p className="heard-transcript" data-testid="heard-transcript">
+          <span>{t('heard_text_label')}</span> {recognizedText}
+        </p>
       )}
 
       <div className="examples-collapsible">

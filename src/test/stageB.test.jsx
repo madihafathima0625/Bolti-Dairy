@@ -30,6 +30,13 @@ describe('Stage B — Picture-First UI', () => {
     expect(screen.getByTestId('voice-status-speaker')).toBeInTheDocument();
   });
 
+  it('shows the final recognized text in the normal mic UI', () => {
+    render(<MicButton recognizedText="आज 350 रुपये काम किया" />);
+
+    expect(screen.getByTestId('heard-transcript'))
+      .toHaveTextContent('ऐप ने यह सुना: आज 350 रुपये काम किया');
+  });
+
   it('summary tiles render amounts from real entries and speaker buttons call speak()', () => {
     const speakSpy = vi
       .spyOn(speechOutput, 'speak')

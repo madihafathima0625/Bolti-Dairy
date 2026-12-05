@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   normalize,
+  normalizeRecognitionText,
   parseAmounts,
   parseConfirmation,
   parseUtterance
@@ -38,6 +39,37 @@ describe('Bolti Diary - Hindi Utterance Parser Module', () => {
       // Empty and null handling
       expect(normalize('')).toBe('');
       expect(normalize(null)).toBe('');
+    });
+  });
+
+  describe('normalizeRecognitionText()', () => {
+    it('normalizes only tested Latin variants of common Hindi action words', () => {
+      expect(normalizeRecognitionText('Aaj Sharma ji site pe kaam kiya, 500 rupees'))
+        .toBe('Aaj Sharma ji site pe काम किया, 500 rupees');
+      expect(normalizeRecognitionText('Sharma ji ne 200 rupees diye'))
+        .toBe('Sharma ji ne 200 rupees दिए');
+      expect(normalizeRecognitionText('200 rupees mile'))
+        .toBe('200 rupees मिले');
+    });
+
+    it('does not merge spaced digits or alter Hindi number words', () => {
+      expect(normalizeRecognitionText('आज 5 00 रुपये')).toBe('आज 5 00 रुपये');
+      expect(parseAmounts(normalizeRecognitionText('आज 5 00 रुपये'))).not.toContainEqual(
+        expect.objectContaining({ value: 500 })
+      );
+      expect(parseUtterance('आज पाँच सौ रुपये काम किया', { today: FIXED_TODAY }))
+        .toMatchObject({ intent: 'work', amount: 500, needsClarification: false });
+    });
+
+    it('parses normalized Latin action words without changing the amount', () => {
+      expect(parseUtterance(
+        normalizeRecognitionText('Aaj 500 rupees kaam kiya'),
+        { today: FIXED_TODAY }
+      )).toMatchObject({ intent: 'work', amount: 500, needsClarification: false });
+      expect(parseUtterance(
+        normalizeRecognitionText('Sharma ji ne 200 rupees diye'),
+        { today: FIXED_TODAY }
+      )).toMatchObject({ intent: 'payment', amount: 200, needsClarification: false });
     });
   });
 
