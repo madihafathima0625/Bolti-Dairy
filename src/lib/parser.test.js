@@ -453,6 +453,22 @@ describe('Bolti Diary - Hindi Utterance Parser Module', () => {
     );
   });
 
+  describe('M9 full-statement query intent', () => {
+    it.each([
+      ['शर्मा जी का पूरा हिसाब बताओ', 'शर्मा जी', null],
+      ['Sharma ji ka poora hisaab', 'Sharma ji', null],
+      ['पिछले महीने का हिसाब बताओ', null, { start: '2026-10-01', end: '2026-10-31' }],
+      ['Sharma ji ka poora hisaab pichhle mahine', 'Sharma ji', { start: '2026-10-01', end: '2026-10-31' }],
+      ['full statement', null, null],
+    ])('parses "%s" with optional site and period', (text, site, dateRange) => {
+      const result = parseUtterance(text, { today: FIXED_TODAY });
+      expect(result.intent).toBe('query_full_statement');
+      expect(result.site).toBe(site);
+      expect(result.dateRange || null).toEqual(dateRange);
+      expect(result.needsClarification).toBe(false);
+    });
+  });
+
   describe('Milestone 3: amounts', () => {
     it.each([
       ['आज 500 रुपये काम किया', 500, false],

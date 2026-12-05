@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createVoiceFlowController, buildQueryAnswer } from './useVoiceFlow';
 import { createEntry, totalEarned, totalReceived, pending } from '../lib/ledger';
+import {
+  buildFullStatementSummary,
+  buildFullStatementDetails,
+} from '../lib/fullStatement';
 import { loadEntries, saveEntries, isPersistent, clearMemoryStore } from '../lib/storage';
 import { prepareForUserAction } from '../lib/userAction';
 
@@ -1334,6 +1338,117 @@ describe('useVoiceFlow — Contractor-Specific Balance Queries (Milestone 2)', (
     await ctrl.handleTranscript('पिछले महीने');
     expect(ctrl.getState().flowState).toBe('answering');
     expect(ctrl.getState().answerText).toContain('2026-10-01 से 2026-10-31');
+  });
+});
+
+describe('useVoiceFlow — Full Hisaab (Milestone 9)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    clearMemoryStore();
+  });
+
+  function setupFullStatement(entries, speechOutput = makeMockSpeechOutput()) {
+    saveEntries(entries);
+    const speechIn = makeMockSpeechInput({ supported: true });
+    const ctrl = createVoiceFlowController({
+      speechInput: speechIn,
+      speechOutput,
+      storage: { loadEntries, saveEntries, isPersistent },
+      getToday: () => '2026-11-28',
+      autoListen: false,
+      noVoiceDelayMs: 0,
+      echoDelayMs: 0,
+    });
+    createdControllers.push(ctrl);
+    return { ctrl, speechIn, speechOut: speechOutput };
+  }
+
+  it('speaks and displays the same selector-derived summary for a contractor', async () => {
+    const entries = [
+      createEntry({ type: 'work', amount: 800, date: '2026-11-26', site: 'Sharma ji' }).entry,
+      createEntry({ type: 'payment', amount: 300, date: '2026-11-27', site: 'शर्मा जी' }).entry,
+      createEntry({ type: 'advance', amount: 100, date: '2026-11-28', site: 'Sharma ji' }).entry,
+      createEntry({ type: 'work', amount: 999, date: '2026-11-28', site: 'Verma ji' }).entry,
+    ];
+    const { ctrl, speechOut } = setupFullStatement(entries);
+
+    await ctrl.handleTranscript('Sharma ji ka poora hisaab');
+
+    const expected = buildFullStatementSummary(entries, { site: 'Sharma ji' });
+    const spoken = speechOut.speak.mock.calls.map(([text]) => text).join(' ');
+    expect(ctrl.getState().answerText).toBe(expected.spokenText);
+    expect(ctrl.getState().fullStatementActive).toBe(true);
+    expect(spoken).toBe(expected.spokenText);
+    expect(spoken).toContain('कमाई 800 रुपये');
+    expect(spoken).toContain('भुगतान 300 रुपये');
+    expect(spoken).toContain('एडवांस 100 रुपये');
+    expect(spoken).toContain('₹400 बाकी हैं');
+    expect(spoken).toContain('1 काम के दिन');
+  });
+
+  it('speaks no more than five newest entries after yes and stops detail on no', async () => {
+    const entries = Array.from({ length: 7 }, (_, index) =>
+      createEntry({
+        type: 'work',
+        amount: (index + 1) * 100,
+        date: `2026-11-${String(index + 1).padStart(2, '0')}`,
+        site: 'Sharma ji',
+      }).entry
+    );
+    const { ctrl, speechIn, speechOut } = setupFullStatement(entries);
+
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('full statement');
+    const summary = buildFullStatementSummary(entries);
+    const callsBeforeDetails = speechOut.speak.mock.calls.length;
+    await speechIn.triggerFinal('हाँ');
+
+    const detailText = speechOut.speak.mock.calls
+      .slice(callsBeforeDetails)
+      .map(([text]) => text)
+      .join(' ');
+    expect(ctrl.getState().answerText).toBe(buildFullStatementDetails(summary));
+    expect(detailText).toBe(buildFullStatementDetails(summary));
+    expect(detailText.match(/ रुपये।/g)).toHaveLength(5);
+    expect(detailText.indexOf('700 रुपये')).toBeLessThan(detailText.indexOf('600 रुपये'));
+    expect(detailText).toContain('2 पुरानी एंट्री');
+    expect(detailText).toContain('पूरी सूची स्क्रीन पर');
+  });
+
+  it('does not speak the detail list when the worker declines it', async () => {
+    const entries = [
+      createEntry({ type: 'work', amount: 500, date: '2026-11-20', site: 'Sharma ji' }).entry,
+    ];
+    const { ctrl, speechIn, speechOut } = setupFullStatement(entries);
+
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('full statement');
+    const summaryText = buildFullStatementSummary(entries).spokenText;
+    const callsBeforeNo = speechOut.speak.mock.calls.length;
+    await speechIn.triggerFinal('नहीं');
+    expect(speechOut.speak).toHaveBeenCalledTimes(callsBeforeNo);
+    expect(ctrl.getState().answerText).toBe(summaryText);
+  });
+
+  it('tapping the mic during summary speech cancels the remaining speech parts', async () => {
+    const speechOut = makeMockSpeechOutput();
+    let resolveSpeech;
+    speechOut.speak.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveSpeech = resolve; })
+    );
+    const { ctrl } = setupFullStatement([
+      createEntry({ type: 'work', amount: 500, date: '2026-11-20', site: 'Sharma ji' }).entry,
+    ], speechOut);
+
+    const summaryPromise = ctrl.handleTranscript('full statement');
+    expect(speechOut.speak).toHaveBeenCalledTimes(1);
+    await ctrl.handleMicTap();
+    resolveSpeech({ spoken: false, reason: 'cancelled' });
+    await summaryPromise;
+
+    expect(speechOut.cancel).toHaveBeenCalled();
+    expect(speechOut.speak).toHaveBeenCalledTimes(1);
+    expect(ctrl.getState().isSpeaking).toBe(false);
   });
 });
 

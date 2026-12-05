@@ -7,6 +7,7 @@ import { MicButton } from '../components/MicButton';
 import App from '../App';
 import * as speechOutput from '../lib/speechOutput';
 import { saveEntries, clearMemoryStore } from '../lib/storage';
+import { buildFullStatementSummary } from '../lib/fullStatement';
 
 describe('Stage B — Picture-First UI', () => {
   beforeEach(() => {
@@ -225,5 +226,43 @@ describe('Stage B — Picture-First UI', () => {
     ]);
     render(<App />);
     expect(screen.queryByTestId('first-run-guide')).not.toBeInTheDocument();
+  });
+
+  it('shows a typed full-hisaab response in the Home answer card', async () => {
+    const entries = [
+      {
+        id: 'm9-work',
+        type: 'work',
+        amount: 800,
+        date: '2026-11-26',
+        site: 'Sharma ji',
+        note: '',
+        createdAt: '2026-11-26T10:00:00.000Z',
+      },
+      {
+        id: 'm9-payment',
+        type: 'payment',
+        amount: 300,
+        date: '2026-11-27',
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: '2026-11-27T10:00:00.000Z',
+      },
+    ];
+    saveEntries(entries);
+    window.localStorage.setItem('bolti-diary:seenGuide', '1');
+    window.localStorage.setItem('bolti-diary:privacyNoticeSeen', '1');
+    vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
+
+    render(<App />);
+    fireEvent.change(screen.getByPlaceholderText('यहाँ टाइप करें…'), {
+      target: { value: 'full statement' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'भेजें' }));
+
+    const answerCard = await screen.findByTestId('answer-card');
+    expect(answerCard).toHaveTextContent(
+      buildFullStatementSummary(entries).spokenText
+    );
   });
 });

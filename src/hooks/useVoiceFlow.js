@@ -33,6 +33,10 @@ import {
 } from '../lib/ledger';
 import { loadEntries, saveEntries, isPersistent } from '../lib/storage';
 import { sitesMatch, resolveCanonicalSite } from '../lib/siteMatch';
+import {
+  buildFullStatementSummary,
+  buildFullStatementDetails,
+} from '../lib/fullStatement';
 import * as speechInput from '../lib/speechInput';
 import * as speechOutput from '../lib/speechOutput';
 import { t } from '../i18n';
@@ -137,6 +141,7 @@ const QUERY_PROMPTS = {
   query_days: 'कितने दिन काम किया',
   query_last_advance: 'पिछली बार कितना एडवांस लिया',
   query_ranking: 'किस ठेकेदार से सबसे ज्यादा बाकी है',
+  query_full_statement: 'पूरा हिसाब बताओ',
 };
 
 function isQueryIntent(intent) {
@@ -470,6 +475,7 @@ export function createVoiceFlowController(deps = {}) {
   let lastConfirmedDraftToken = null;
   let isConfirmingSave = false;
   let lastQueryContext = null;
+  let pendingFullStatement = null;
   let silenceTimer = null;
   let restartTimer = null;
   let wakeLock = null;
@@ -500,6 +506,7 @@ export function createVoiceFlowController(deps = {}) {
     warnings: [],
     clarification: null,
     answerText: '',
+    fullStatementActive: false,
     errorCode: null,
     errorText: speechSupported ? '' : t('error_unsupported'),
     isEditing: false,
@@ -580,6 +587,26 @@ export function createVoiceFlowController(deps = {}) {
     }
   }
 
+  async function speakTextInParts(text, { listenAfter = false, context = 'utterance' } = {}) {
+    const parts = typeof text === 'string'
+      ? text.match(/[^।!?]+[।!?]?/g)?.map((part) => part.trim()).filter(Boolean) || []
+      : [];
+    if (parts.length === 0) {
+      return speakAndMaybeListen(text, { listenAfter, context });
+    }
+
+    const myEpoch = epoch;
+    let result = { spoken: false };
+    for (let index = 0; index < parts.length; index += 1) {
+      result = await speakAndMaybeListen(parts[index], {
+        listenAfter: listenAfter && index === parts.length - 1,
+        context,
+      });
+      if (myEpoch !== epoch) return result;
+    }
+    return result;
+  }
+
   /**
    * Speaks text, waits for the speech promise to resolve BEFORE doing anything else,
    * and optionally auto-starts listening afterwards.
@@ -642,6 +669,7 @@ export function createVoiceFlowController(deps = {}) {
     const hadVoiceEdit = state.partnerAction?.kind === 'edit';
     epoch += 1;
     lastQueryContext = null;
+    pendingFullStatement = null;
     activeDraftToken = null;
     clearSessionSilenceTimer();
     clearRestartTimer();
@@ -735,7 +763,7 @@ export function createVoiceFlowController(deps = {}) {
       interimText: '',
       errorCode: null,
       errorText: '',
-      ...(context === 'utterance' ? { answerText: '' } : {}),
+      ...(context === 'utterance' && !state.fullStatementActive ? { answerText: '' } : {}),
     });
 
     let gotFinal = false;
@@ -912,6 +940,38 @@ export function createVoiceFlowController(deps = {}) {
     if (isStopCommand(text)) {
       stopConversation();
       return;
+    }
+
+    if (pendingFullStatement) {
+      const decision = parseConfirmation(text);
+      if (decision === 'yes') {
+        const summary = pendingFullStatement;
+        pendingFullStatement = null;
+        const details = buildFullStatementDetails(summary);
+        setState({
+          flowState: 'answering',
+          listenContext: 'utterance',
+          answerText: details,
+          fullStatementActive: true,
+        });
+        await speakTextInParts(details, { listenAfter: true });
+      } else if (decision === 'no') {
+        pendingFullStatement = null;
+        setState({
+          flowState: 'answering',
+          listenContext: 'utterance',
+          fullStatementActive: true,
+        });
+      } else {
+        await speakAndMaybeListen(t('full_statement_detail_prompt'), {
+          listenAfter: true,
+        });
+      }
+      return;
+    }
+
+    if (state.fullStatementActive) {
+      setState({ fullStatementActive: false, answerText: '' });
     }
 
     // Reset silence retry counter on any actual speech
@@ -1359,6 +1419,30 @@ export function createVoiceFlowController(deps = {}) {
       setState({ recognitionFailures: 0, typedFallbackOffered: false });
     }
 
+    if (parsed.intent === 'query_full_statement' && parsed.needsClarification !== 'period_unknown') {
+      const summary = buildFullStatementSummary(state.entries, {
+        site: parsed.site,
+        dateRange: parsed.dateRange,
+      });
+      pendingFullStatement = summary.hasRecords ? summary : null;
+      lastQueryContext = {
+        intent: parsed.intent,
+        site: parsed.site || null,
+        dateRange: parsed.dateRange || null,
+      };
+      setState({
+        flowState: 'answering',
+        listenContext: 'utterance',
+        answerText: summary.spokenText,
+        fullStatementActive: true,
+        draft: null,
+        warnings: [],
+        clarification: null,
+      });
+      await speakTextInParts(summary.spokenText, { listenAfter: summary.hasRecords });
+      return;
+    }
+
     const isSaveIntent = ['work', 'payment', 'advance'].includes(parsed.intent);
     if (lastQueryContext && isQueryFollowUp(text) && !isSaveIntent) {
       if (isQueryIntent(parsed.intent)) {
@@ -1686,10 +1770,12 @@ export function createVoiceFlowController(deps = {}) {
 
   function resetToIdle() {
     lastQueryContext = null;
+    pendingFullStatement = null;
     if (state.sessionActive) {
-      setState({ answerText: '' });
+      setState({ answerText: '', fullStatementActive: false });
       return;
     }
+    setState({ answerText: '', fullStatementActive: false });
     stopConversation();
   }
 

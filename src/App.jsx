@@ -106,6 +106,7 @@ export const App = () => {
     warnings,
     clarification,
     answerText,
+    fullStatementActive,
     errorText,
     isEditing,
     handleMicTap,
@@ -312,7 +313,7 @@ export const App = () => {
               </div>
             )}
 
-            {(flowState === 'answering' || flowState === 'saved') && answerText && (
+            {(flowState === 'answering' || flowState === 'saved' || fullStatementActive) && answerText && (
               <section
                 className="answer-card"
                 role="status"

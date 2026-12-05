@@ -710,7 +710,7 @@ function extractQuerySite(rawText) {
  * @param {Date | string} [options.today] Base date for relative date resolution
  * @returns {{
  *   transcript: string,
- *   intent: 'work' | 'payment' | 'advance' | 'query_earned' | 'query_received' | 'query_pending' | 'query_days' | 'query_last_advance' | 'query_ranking' | 'unknown' | 'ambiguous',
+ *   intent: 'work' | 'payment' | 'advance' | 'query_earned' | 'query_received' | 'query_pending' | 'query_days' | 'query_last_advance' | 'query_ranking' | 'query_full_statement' | 'unknown' | 'ambiguous',
  *   amount: number | null,
  *   hours: number | null,
  *   date: string,
@@ -793,6 +793,12 @@ export function parseUtterance(text, options = {}) {
     warnings,
     needsClarification: needsPeriodClarification ? 'period_unknown' : false
   });
+
+  if (
+    /\bfull\s+(?:statement|hisaab|account)\b|(?:पूरा|पूरे|पूरी)\s+हिसाब|(?:poora|poore|poori)\s+hisaab|(?:हिसाब|hisaab)\s+(?:बताओ|batao|दिखाओ|dikhao|show|tell)/i.test(norm)
+  ) {
+    return queryResult('query_full_statement');
+  }
 
   // Ranking and last-advance questions must precede the broader balance/payment intents.
   if (
