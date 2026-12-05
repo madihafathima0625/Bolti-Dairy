@@ -24,13 +24,14 @@ export const EditEntryForm = ({ initialDraft, onSave, onCancel }) => {
     setValidationError('');
 
     const parsedAmount = Number(amount);
+    const hasHours = hours.trim() !== '';
     const candidate = {
       type,
       amount: parsedAmount,
       date: date.trim(),
       site: site.trim(),
       note: note.trim(),
-      ...(hours.trim() !== '' ? { hours: Number(hours) } : {}),
+      ...(hasHours ? { hours: Number(hours) } : {}),
     };
 
     const check = createEntry(candidate);
@@ -39,7 +40,12 @@ export const EditEntryForm = ({ initialDraft, onSave, onCancel }) => {
       return;
     }
 
-    onSave(candidate);
+    const hadInitialHours =
+      initialDraft?.hours !== undefined && initialDraft?.hours !== null;
+    onSave({
+      ...candidate,
+      ...(!hasHours && hadInitialHours ? { hours: null } : {}),
+    });
   };
 
   return (

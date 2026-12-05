@@ -357,6 +357,7 @@ export function createVoiceFlowController(deps = {}) {
   const onDeleteEntry = deps.onDeleteEntry || (() => {});
   const onVoiceDeleteRequest = deps.onVoiceDeleteRequest || (() => {});
   const onVoiceEditRequest = deps.onVoiceEditRequest || (() => {});
+  const onVoiceEditEnd = deps.onVoiceEditEnd || (() => {});
 
   const speechSupported = speechIn.isSupported();
   const initialEntries = storageApi.loadEntries();
@@ -534,7 +535,9 @@ export function createVoiceFlowController(deps = {}) {
   }
 
   function stopConversation() {
+    const hadVoiceEdit = state.partnerAction?.kind === 'edit';
     epoch += 1;
+    activeDraftToken = null;
     clearSessionSilenceTimer();
     clearRestartTimer();
     releaseWakeLock();
@@ -549,6 +552,7 @@ export function createVoiceFlowController(deps = {}) {
       draft: null,
       warnings: [],
       clarification: null,
+      partnerAction: null,
       isEditing: false,
       reaskCount: 0,
       silenceRetries: 0,
@@ -558,6 +562,7 @@ export function createVoiceFlowController(deps = {}) {
       editAmountPending: false,
       largeConfirmStage: 0,
     });
+    if (hadVoiceEdit) onVoiceEditEnd();
   }
 
   function interruptForUserAction() {
@@ -822,6 +827,7 @@ export function createVoiceFlowController(deps = {}) {
           answerText: t('partner_action_done'),
           ...(savedPersistently !== true ? { persistent: false } : {}),
         });
+        if (action.kind === 'edit') onVoiceEditEnd();
         await speakAndMaybeListen(t('partner_action_done'), {
           listenAfter: true,
           context: 'after_save',
@@ -830,6 +836,7 @@ export function createVoiceFlowController(deps = {}) {
       }
       if (decision === 'no') {
         setState({ partnerAction: null, flowState: 'idle', listenContext: 'utterance' });
+        if (action.kind === 'edit') onVoiceEditEnd();
         await speakAndMaybeListen(t('partner_action_kept'), {
           listenAfter: true,
           context: 'utterance',
@@ -1493,6 +1500,7 @@ export function createVoiceFlowController(deps = {}) {
   }
 
   function updateEntryById(id, changes) {
+    const hadVoiceEdit = state.partnerAction?.kind === 'edit' && state.partnerAction?.entry?.id === id;
     const nextEntries = updateEntry(state.entries, id, changes);
     const savedPersistently = storageApi.saveEntries(nextEntries);
     setState({
@@ -1500,10 +1508,12 @@ export function createVoiceFlowController(deps = {}) {
       ...(savedPersistently !== true ? { persistent: false } : {}),
       ...(state.partnerAction?.entry?.id === id ? { partnerAction: null } : {}),
     });
+    if (hadVoiceEdit) onVoiceEditEnd();
     return nextEntries;
   }
 
   function deleteEntryById(id) {
+    const hadVoiceEdit = state.partnerAction?.kind === 'edit' && state.partnerAction?.entry?.id === id;
     const nextEntries = removeEntry(state.entries, id);
     const savedPersistently = storageApi.saveEntries(nextEntries);
     setState({
@@ -1511,10 +1521,12 @@ export function createVoiceFlowController(deps = {}) {
       ...(savedPersistently !== true ? { persistent: false } : {}),
       ...(state.partnerAction?.entry?.id === id ? { partnerAction: null } : {}),
     });
+    if (hadVoiceEdit) onVoiceEditEnd();
     return nextEntries;
   }
 
   function replaceEntries(nextList) {
+    const hadVoiceEdit = state.partnerAction?.kind === 'edit';
     const validEntries = [];
     const seenIds = new Set();
     if (Array.isArray(nextList)) {
@@ -1538,6 +1550,7 @@ export function createVoiceFlowController(deps = {}) {
       largeConfirmStage: 0,
       ...(savedPersistently !== true ? { persistent: false } : {}),
     });
+    if (hadVoiceEdit) onVoiceEditEnd();
     return validEntries;
   }
 

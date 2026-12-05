@@ -57,6 +57,7 @@ export const HistoryScreen = ({
   onSelectedPeriodChange,
   voiceDeleteId = null,
   voiceEditRequest = null,
+  onClearVoiceEditRequest,
 }) => {
   const [editingEntry, setEditingEntry] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
@@ -199,13 +200,22 @@ export const HistoryScreen = ({
     if (confirmDeleteId && !entries.some((item) => item.id === confirmDeleteId)) {
       setConfirmDeleteId(null);
     }
-  }, [confirmDeleteId, entries]);
+    if (editingEntry && !entries.some((item) => item.id === editingEntry.id)) {
+      setEditingEntry(null);
+    }
+  }, [confirmDeleteId, editingEntry, entries]);
 
   useEffect(() => {
-    if (!voiceEditRequest || voiceEditRequest.nonce === lastVoiceEditNonceRef.current) return;
+    if (!voiceEditRequest) {
+      setEditingEntry((current) => (current?.__fromVoiceEdit ? null : current));
+      return;
+    }
+    if (voiceEditRequest.nonce === lastVoiceEditNonceRef.current) return;
     lastVoiceEditNonceRef.current = voiceEditRequest.nonce;
     const entry = entriesRef.current.find((item) => item.id === voiceEditRequest.id);
-    if (entry) setEditingEntry({ ...entry, ...voiceEditRequest.changes });
+    if (entry) {
+      setEditingEntry({ ...entry, ...voiceEditRequest.changes, __fromVoiceEdit: true });
+    }
   }, [voiceEditRequest]);
 
   const speakBackupExplanation = async (text) => {
@@ -505,8 +515,12 @@ export const HistoryScreen = ({
           onSave={(edited) => {
             onUpdateEntry(editingEntry.id, edited);
             setEditingEntry(null);
+            onClearVoiceEditRequest?.();
           }}
-          onCancel={() => setEditingEntry(null)}
+          onCancel={() => {
+            setEditingEntry(null);
+            onClearVoiceEditRequest?.();
+          }}
         />
       )}
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Header } from './components/Header';
 import { MicButton } from './components/MicButton';
 import { FinancialSummary } from './components/FinancialSummary';
@@ -54,6 +54,7 @@ export const App = () => {
   const [statementPeriod, setStatementPeriod] = useState('all');
   const [voiceDeleteId, setVoiceDeleteId] = useState(null);
   const [voiceEditRequest, setVoiceEditRequest] = useState(null);
+  const voiceRequestNonceRef = useRef(0);
   const voiceFlow = useVoiceFlow({
     onNavigate: setActiveTab,
     onHistoryFilter: ({ type, site, period }) => {
@@ -65,8 +66,15 @@ export const App = () => {
       if (site !== undefined) setStatementSite(site);
       if (period !== undefined) setStatementPeriod(period);
     },
-    onVoiceDeleteRequest: (id) => setVoiceDeleteId({ id, nonce: Date.now() }),
-    onVoiceEditRequest: (id, changes) => setVoiceEditRequest({ id, changes, nonce: Date.now() }),
+    onVoiceDeleteRequest: (id) => {
+      voiceRequestNonceRef.current += 1;
+      setVoiceDeleteId({ id, nonce: voiceRequestNonceRef.current });
+    },
+    onVoiceEditRequest: (id, changes) => {
+      voiceRequestNonceRef.current += 1;
+      setVoiceEditRequest({ id, changes, nonce: voiceRequestNonceRef.current });
+    },
+    onVoiceEditEnd: () => setVoiceEditRequest(null),
   });
   const showVoiceDebug =
     typeof window !== 'undefined' &&
@@ -414,6 +422,7 @@ export const App = () => {
             onSelectedPeriodChange={setHistoryPeriod}
             voiceDeleteId={voiceDeleteId}
             voiceEditRequest={voiceEditRequest}
+            onClearVoiceEditRequest={() => setVoiceEditRequest(null)}
           />
         )}
 

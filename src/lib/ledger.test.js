@@ -465,4 +465,33 @@ describe('Bolti Diary - Ledger Module', () => {
       expect(findPossibleDuplicate(entries, { type: 'work', amount: 500, date: '2026-11-28', site: '' })).toBeNull();
     });
   });
+
+  describe('Hours Clear in updateEntry (Milestone 6)', () => {
+    it('removes hours when explicitly cleared, keeps hours when updating other fields, and rejects invalid amounts', () => {
+      const original = createEntry({
+        type: 'work',
+        amount: 500,
+        date: '2026-11-28',
+        site: 'शर्मा जी',
+        hours: 8,
+      }).entry;
+      const entries = [original];
+
+      // Updating other fields preserves hours
+      const updatedAmount = updateEntry(entries, original.id, { amount: 650 });
+      expect(updatedAmount[0].amount).toBe(650);
+      expect(updatedAmount[0].hours).toBe(8);
+
+      // Explicit hours clear removes the hours key
+      const clearedHours = updateEntry(entries, original.id, { hours: null });
+      expect('hours' in clearedHours[0]).toBe(false);
+      expect(clearedHours[0].hours).toBeUndefined();
+      expect(clearedHours[0].amount).toBe(500);
+
+      // Invalid amount still rejects update and keeps original entry intact
+      const invalidUpdate = updateEntry(entries, original.id, { amount: -50, hours: null });
+      expect(invalidUpdate[0].amount).toBe(500);
+      expect(invalidUpdate[0].hours).toBe(8);
+    });
+  });
 });

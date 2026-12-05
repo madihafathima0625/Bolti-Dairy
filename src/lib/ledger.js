@@ -204,6 +204,12 @@ export function updateEntry(entries = [], id, changes = {}) {
       id: item.id, // ID remains immutable
       createdAt: item.createdAt // Creation timestamp preserved
     };
+    if (
+      Object.prototype.hasOwnProperty.call(changes, 'hours') &&
+      (changes.hours === null || changes.hours === undefined || changes.hours === '')
+    ) {
+      delete merged.hours;
+    }
     const validated = validateEntry(merged);
     return validated.ok ? validated.entry : item;
   });

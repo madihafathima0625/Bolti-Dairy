@@ -452,4 +452,100 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
       delete window.SpeechRecognition;
     }
   });
+
+  it('clears hours from an existing entry via EditEntryForm without changing totals', () => {
+    saveEntries([
+      {
+        id: 'hrs-1',
+        type: 'work',
+        amount: 500,
+        date: '2026-11-28',
+        site: 'शर्मा जी',
+        note: '',
+        hours: 8,
+        createdAt: '2026-11-28T10:00:00.000Z',
+      },
+    ]);
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'काम का इतिहास' }));
+    expect(screen.getByText('8 घंटे')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'बदलें' }));
+    fireEvent.change(screen.getByLabelText(/घंटे/i), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'सेव करें' }));
+
+    const saved = loadEntries();
+    expect(saved).toHaveLength(1);
+    expect('hours' in saved[0]).toBe(false);
+    expect(saved[0].amount).toBe(500);
+    expect(screen.queryByText('8 घंटे')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'होम स्क्रीन' }));
+    expect(screen.getByTestId('tile-earned')).toHaveTextContent('₹500');
+    expect(screen.getByTestId('tile-received')).toHaveTextContent('₹0');
+    expect(screen.getByTestId('tile-pending-amount')).toHaveTextContent('₹500');
+  });
+
+  it('closes the EditEntryForm after voice-confirmed edit and does not reopen on later entries', async () => {
+    saveEntries([
+      {
+        id: 've-1',
+        type: 'work',
+        amount: 350,
+        date: '2026-11-28',
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: '2026-11-28T10:00:00.000Z',
+      },
+    ]);
+
+    let handlers;
+    window.SpeechRecognition = vi.fn().mockImplementation(function () {
+      this.start = vi.fn();
+      this.abort = vi.fn();
+      this.stop = vi.fn();
+    });
+    vi.spyOn(speechInput, 'start').mockImplementation((opts) => {
+      handlers = opts;
+      return true;
+    });
+    vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
+
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
+      fireEvent.click(screen.getByRole('button', { name: 'साथी से बोलें' }));
+      await waitFor(() => expect(speechInput.start).toHaveBeenCalled());
+
+      await act(async () => {
+        await handlers.onFinal('वो 350 वाला बदल के 400 कर दो');
+      });
+      await waitFor(() => {
+        expect(screen.getByText('प्रविष्टि बदलें')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        await handlers.onFinal('हाँ');
+      });
+      await waitFor(() => {
+        expect(screen.queryByText('प्रविष्टि बदलें')).not.toBeInTheDocument();
+      });
+      expect(loadEntries()[0].amount).toBe(400);
+
+      // Add a later entry and verify the edit form does not reopen
+      await act(async () => {
+        await handlers.onFinal('आज 200 रुपये काम किया');
+      });
+      await act(async () => {
+        await handlers.onFinal('हाँ');
+      });
+      await waitFor(() => {
+        expect(loadEntries()).toHaveLength(2);
+      });
+      expect(screen.queryByText('प्रविष्टि बदलें')).not.toBeInTheDocument();
+    } finally {
+      delete window.SpeechRecognition;
+    }
+  });
 });
