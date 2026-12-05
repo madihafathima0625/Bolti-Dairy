@@ -391,3 +391,38 @@ export function pendingStatus(entries = [], filter) {
     rawAmount: balance
   };
 }
+
+/**
+ * Finds an existing entry that matches a candidate by type, amount, date, and site
+ * (using sitesMatch when non-empty, or matching when both sites are empty).
+ *
+ * @param {Array<object>} entries
+ * @param {object} candidate
+ * @returns {object | null}
+ */
+export function findPossibleDuplicate(entries = [], candidate) {
+  if (!Array.isArray(entries) || entries.length === 0 || !candidate || typeof candidate !== 'object') {
+    return null;
+  }
+
+  const candType = candidate.type;
+  const candAmount = Number(candidate.amount);
+  const candDate = candidate.date;
+  const candSite = typeof candidate.site === 'string' ? candidate.site.trim() : '';
+
+  if (!candType || !Number.isSafeInteger(candAmount) || candAmount <= 0 || !candDate) {
+    return null;
+  }
+
+  return (
+    entries.find((entry) => {
+      if (!entry || entry.type !== candType || entry.amount !== candAmount || entry.date !== candDate) {
+        return false;
+      }
+      const entrySite = typeof entry.site === 'string' ? entry.site.trim() : '';
+      if (!candSite && !entrySite) return true;
+      if (!candSite || !entrySite) return false;
+      return sitesMatch(entrySite, candSite);
+    }) || null
+  );
+}

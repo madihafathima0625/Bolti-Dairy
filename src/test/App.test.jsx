@@ -403,4 +403,53 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     expect(screen.getByTestId('history-row-e2')).toBeInTheDocument();
     expect(screen.queryByTestId('history-row-e3')).not.toBeInTheDocument();
   });
+
+  it('shows the possible_duplicate warning on ConfirmationCard for a repeated entry', async () => {
+    const today = new Date();
+    const todayStr = [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, '0'),
+      String(today.getDate()).padStart(2, '0'),
+    ].join('-');
+
+    saveEntries([
+      {
+        id: 'dup-1',
+        type: 'work',
+        amount: 500,
+        date: todayStr,
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: `${todayStr}T09:00:00.000Z`,
+      },
+    ]);
+
+    let handlers;
+    window.SpeechRecognition = vi.fn().mockImplementation(function () {
+      this.start = vi.fn();
+      this.abort = vi.fn();
+      this.stop = vi.fn();
+    });
+    vi.spyOn(speechInput, 'start').mockImplementation((opts) => {
+      handlers = opts;
+      return true;
+    });
+    vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
+
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
+      fireEvent.click(screen.getByRole('button', { name: 'साथी से बोलें' }));
+      await waitFor(() => expect(speechInput.start).toHaveBeenCalled());
+
+      await act(async () => {
+        await handlers.onFinal('आज शर्मा जी के साइट पे 500 रुपये काम किया');
+      });
+
+      const card = await screen.findByTestId('confirmation-card');
+      expect(card).toHaveTextContent('ऐसी ही एक एंट्री पहले से दर्ज है। क्या फिर से दर्ज करनी है?');
+    } finally {
+      delete window.SpeechRecognition;
+    }
+  });
 });

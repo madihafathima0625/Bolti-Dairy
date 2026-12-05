@@ -13,7 +13,8 @@ import {
   daysWorked,
   sortedByDateDesc,
   pendingStatus,
-  isValidCalendarDate
+  isValidCalendarDate,
+  findPossibleDuplicate
 } from './ledger';
 
 describe('Bolti Diary - Ledger Module', () => {
@@ -409,6 +410,59 @@ describe('Bolti Diary - Ledger Module', () => {
       expect(sorted[0].date).toBe('2026-11-25');
       expect(sorted[1].date).toBe('2026-11-20');
       expect(sorted[2].date).toBe('2026-11-15');
+    });
+  });
+
+  describe('Duplicate Detection (findPossibleDuplicate)', () => {
+    it('returns matching entry for identical type, amount, date, and matching site variants or empty sites', () => {
+      const existing = createEntry({
+        type: 'work',
+        amount: 500,
+        date: '2026-11-28',
+        site: 'Sharma ji',
+      }).entry;
+      const emptySiteExisting = createEntry({
+        type: 'payment',
+        amount: 300,
+        date: '2026-11-28',
+        site: '',
+      }).entry;
+      const entries = [existing, emptySiteExisting];
+
+      expect(
+        findPossibleDuplicate(entries, {
+          type: 'work',
+          amount: 500,
+          date: '2026-11-28',
+          site: 'शर्मा जी',
+        })
+      ).toEqual(existing);
+
+      expect(
+        findPossibleDuplicate(entries, {
+          type: 'payment',
+          amount: 300,
+          date: '2026-11-28',
+          site: '',
+        })
+      ).toEqual(emptySiteExisting);
+    });
+
+    it('returns null when type, amount, date, or contractor differs, or when ledger is empty', () => {
+      const existing = createEntry({
+        type: 'work',
+        amount: 500,
+        date: '2026-11-28',
+        site: 'Sharma ji',
+      }).entry;
+      const entries = [existing];
+
+      expect(findPossibleDuplicate([], { type: 'work', amount: 500, date: '2026-11-28', site: 'Sharma ji' })).toBeNull();
+      expect(findPossibleDuplicate(entries, { type: 'payment', amount: 500, date: '2026-11-28', site: 'Sharma ji' })).toBeNull();
+      expect(findPossibleDuplicate(entries, { type: 'work', amount: 600, date: '2026-11-28', site: 'Sharma ji' })).toBeNull();
+      expect(findPossibleDuplicate(entries, { type: 'work', amount: 500, date: '2026-11-27', site: 'Sharma ji' })).toBeNull();
+      expect(findPossibleDuplicate(entries, { type: 'work', amount: 500, date: '2026-11-28', site: 'Verma ji' })).toBeNull();
+      expect(findPossibleDuplicate(entries, { type: 'work', amount: 500, date: '2026-11-28', site: '' })).toBeNull();
     });
   });
 });

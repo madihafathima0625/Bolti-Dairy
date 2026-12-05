@@ -1248,3 +1248,88 @@ describe('useVoiceFlow — Contractor Name Matching (Milestone 5)', () => {
     expect(saved[1].site).toBe('Sharma ji');
   });
 });
+
+describe('useVoiceFlow — Duplicate-Entry Protection (Milestone 4)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    clearMemoryStore();
+  });
+
+  function setupDupTest(seedEntries = []) {
+    saveEntries(seedEntries);
+    const speechIn = makeMockSpeechInput({ supported: true });
+    const speechOut = makeMockSpeechOutput();
+    const ctrl = createVoiceFlowController({
+      speechInput: speechIn,
+      speechOutput: speechOut,
+      storage: { loadEntries, saveEntries, isPersistent },
+      getToday: () => '2026-11-28',
+      autoListen: false,
+      noVoiceDelayMs: 0,
+      echoDelayMs: 0,
+    });
+    createdControllers.push(ctrl);
+    return { ctrl, speechIn, speechOut };
+  }
+
+  it('confirmDraft called twice in quick succession saves exactly one entry', async () => {
+    const { ctrl } = setupDupTest();
+    await ctrl.handleTranscript('आज 500 रुपये काम किया');
+    expect(ctrl.getState().flowState).toBe('confirming');
+
+    const [res1, res2] = await Promise.all([ctrl.confirmDraft(), ctrl.confirmDraft()]);
+    expect(res1.ok).toBe(true);
+    expect(res2.ok).toBe(false);
+    expect(ctrl.getState().entries).toHaveLength(1);
+    expect(loadEntries()).toHaveLength(1);
+  });
+
+  it('warns on identical repeated entry without saving until confirmed, saves on yes, and discards on no', async () => {
+    const { ctrl, speechOut } = setupDupTest([
+      createEntry({ type: 'work', amount: 500, date: '2026-11-28', site: 'Sharma ji' }).entry,
+    ]);
+
+    // Repeat identical entry (via Devanagari variant) -> warns, nothing saved yet
+    await ctrl.handleTranscript('आज शर्मा जी के साइट पे 500 रुपये काम किया');
+    expect(ctrl.getState().flowState).toBe('confirming');
+    expect(ctrl.getState().warnings).toContain('possible_duplicate');
+    expect(ctrl.getState().entries).toHaveLength(1);
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      expect.stringContaining('पहले से दर्ज है'),
+      { lang: 'hi-IN' }
+    );
+
+    // Saying no discards without adding
+    await ctrl.handleTranscript('नहीं');
+    expect(ctrl.getState().entries).toHaveLength(1);
+    expect(ctrl.getState().draft).toBeNull();
+
+    // Repeat again and say yes -> saves the second entry (2 entries total)
+    await ctrl.handleTranscript('आज शर्मा जी के साइट पे 500 रुपये काम किया');
+    expect(ctrl.getState().warnings).toContain('possible_duplicate');
+    await ctrl.handleTranscript('हाँ');
+    expect(ctrl.getState().entries).toHaveLength(2);
+    expect(loadEntries()).toHaveLength(2);
+  });
+
+  it('produces no duplicate warning for a different amount and clears warning when edited to non-duplicate', async () => {
+    const { ctrl } = setupDupTest([
+      createEntry({ type: 'work', amount: 500, date: '2026-11-28', site: 'Sharma ji' }).entry,
+    ]);
+
+    // Different amount -> no possible_duplicate warning
+    await ctrl.handleTranscript('आज शर्मा जी के साइट पे 600 रुपये काम किया');
+    expect(ctrl.getState().warnings).not.toContain('possible_duplicate');
+    await ctrl.cancelDraft();
+
+    // Identical amount -> has possible_duplicate warning, then voice-edit amount to 700 -> clears warning
+    await ctrl.handleTranscript('आज शर्मा जी के साइट पे 500 रुपये काम किया');
+    expect(ctrl.getState().warnings).toContain('possible_duplicate');
+
+    await ctrl.handleTranscript('बदलो');
+    await ctrl.handleTranscript('700 रुपये');
+    expect(ctrl.getState().flowState).toBe('confirming');
+    expect(ctrl.getState().draft.amount).toBe(700);
+    expect(ctrl.getState().warnings).not.toContain('possible_duplicate');
+  });
+});

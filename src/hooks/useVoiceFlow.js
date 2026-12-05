@@ -23,6 +23,7 @@ import {
   updateEntry,
   removeEntry,
   validateEntry,
+  findPossibleDuplicate,
   totalEarned,
   totalReceived,
   pendingStatus,
@@ -40,6 +41,7 @@ const VISIBLE_WARNINGS = new Set([
   'date_assumed_past',
   'no_currency_word',
   'large_amount',
+  'possible_duplicate',
 ]);
 
 const MAX_SILENCE_RETRIES = 2;
@@ -221,6 +223,9 @@ export function buildReadbackText(draft, warnings = [], todayStr) {
   if (warnings.includes('no_currency_word')) {
     spokenWarnings.push(t('warning_no_currency_word'));
   }
+  if (warnings.includes('possible_duplicate')) {
+    spokenWarnings.push(t('warning_possible_duplicate'));
+  }
 
   return spokenWarnings.length > 0 ? `${base} ${spokenWarnings.join(' ')}` : base;
 }
@@ -358,6 +363,10 @@ export function createVoiceFlowController(deps = {}) {
   const persistent = storageApi.isPersistent();
 
   let epoch = 0;
+  let draftSequence = 0;
+  let activeDraftToken = null;
+  let lastConfirmedDraftToken = null;
+  let isConfirmingSave = false;
   let silenceTimer = null;
   let restartTimer = null;
   let wakeLock = null;
@@ -745,14 +754,19 @@ export function createVoiceFlowController(deps = {}) {
 
   async function enterConfirming(draft, filteredWarnings) {
     const todayStr = getToday();
-    const isLargeAmount = filteredWarnings.includes('large_amount');
+    const nextWarnings = filteredWarnings.filter((w) => w !== 'possible_duplicate');
+    if (findPossibleDuplicate(state.entries, draft)) {
+      nextWarnings.push('possible_duplicate');
+    }
+    const isLargeAmount = nextWarnings.includes('large_amount');
+    activeDraftToken = ++draftSequence;
 
     setState({
       flowState: 'confirming',
       listenContext: 'confirm',
       clarification: null,
       draft,
-      warnings: filteredWarnings,
+      warnings: nextWarnings,
       reaskCount: 0,
       silenceRetries: 0,
       isEditing: false,
@@ -763,7 +777,7 @@ export function createVoiceFlowController(deps = {}) {
     const readbackDraft = isLargeAmount
       ? { ...draft, amount: numberToHindiWords(draft.amount) }
       : draft;
-    const readback = buildReadbackText(readbackDraft, filteredWarnings, todayStr);
+    const readback = buildReadbackText(readbackDraft, nextWarnings, todayStr);
     await speakAndMaybeListen(readback, {
       listenAfter: true,
       context: 'confirm',
@@ -1309,71 +1323,95 @@ export function createVoiceFlowController(deps = {}) {
   }
 
   async function confirmDraft(overrideInput) {
+    if (isConfirmingSave) {
+      return { ok: false, error: 'Save already in progress' };
+    }
+    if (activeDraftToken !== null && lastConfirmedDraftToken === activeDraftToken) {
+      return { ok: false, error: 'Draft already confirmed' };
+    }
     const source = overrideInput || state.draft;
     if (!source) return { ok: false, error: 'No draft to confirm' };
 
-    const entryInput = {
-      type: source.type,
-      amount: Number(source.amount),
-      date: source.date,
-      site: source.site || '',
-      note: source.note || '',
-      ...(source.hours !== undefined && source.hours !== null && source.hours !== ''
-        ? { hours: Number(source.hours) }
-        : {}),
-    };
+    const confirmingToken = activeDraftToken;
+    let result;
+    let nextEntries;
+    let savedPersistently;
+    isConfirmingSave = true;
 
-    const result = createEntry(entryInput);
-    if (!result.ok) {
-      setState({
-        errorCode: 'save_failed',
-        errorText: t('error_save_failed', { reason: result.error }),
-      });
-      return result;
+    try {
+      const entryInput = {
+        type: source.type,
+        amount: Number(source.amount),
+        date: source.date,
+        site: source.site || '',
+        note: source.note || '',
+        ...(source.hours !== undefined && source.hours !== null && source.hours !== ''
+          ? { hours: Number(source.hours) }
+          : {}),
+      };
+
+      result = createEntry(entryInput);
+      if (!result.ok) {
+        setState({
+          errorCode: 'save_failed',
+          errorText: t('error_save_failed', { reason: result.error }),
+        });
+        return result;
+      }
+
+      nextEntries = addEntry(state.entries, result.entry);
+      savedPersistently = storageApi.saveEntries(nextEntries);
+      if (confirmingToken !== null) {
+        lastConfirmedDraftToken = confirmingToken;
+      }
+
+      if (savedPersistently !== true) {
+        setState({
+          flowState: 'error',
+          listenContext: 'utterance',
+          entries: nextEntries,
+          draft: null,
+          warnings: [],
+          isEditing: false,
+          editAmountPending: false,
+          largeConfirmStage: 0,
+          persistent: false,
+          showTypedFallback: true,
+          answerText: '',
+          errorCode: 'save_failed',
+          errorText: t('save_failed_persistence_warning'),
+        });
+      } else {
+        const savedMsg = buildSavedMessage(result.entry.type, nextEntries);
+        speechIn.abort();
+        setState({
+          flowState: 'saved',
+          listenContext: 'after_save',
+          entries: nextEntries,
+          draft: null,
+          warnings: [],
+          isEditing: false,
+          editAmountPending: false,
+          largeConfirmStage: 0,
+          answerText: savedMsg,
+          errorCode: null,
+          errorText: '',
+          silenceRetries: 0,
+        });
+      }
+    } finally {
+      isConfirmingSave = false;
     }
 
-    const nextEntries = addEntry(state.entries, result.entry);
-    const savedPersistently = storageApi.saveEntries(nextEntries);
     if (savedPersistently !== true) {
-      setState({
-        flowState: 'error',
-        listenContext: 'utterance',
-        entries: nextEntries,
-        draft: null,
-        warnings: [],
-        isEditing: false,
-        editAmountPending: false,
-        largeConfirmStage: 0,
-        persistent: false,
-        showTypedFallback: true,
-        answerText: '',
-        errorCode: 'save_failed',
-        errorText: t('save_failed_persistence_warning'),
-      });
       await speakAndMaybeListen(t('save_failed_persistence_warning'), {
         listenAfter: false,
       });
       return { ok: false, entry: result.entry, persistent: false, error: 'persistence' };
     }
+
     const savedMsg = buildSavedMessage(result.entry.type, nextEntries);
     const fullSavedSpeech = `${savedMsg} ${t('partner_anything_else')}`;
-
-    speechIn.abort();
-    setState({
-      flowState: 'saved',
-      listenContext: 'after_save',
-      entries: nextEntries,
-      draft: null,
-      warnings: [],
-      isEditing: false,
-      editAmountPending: false,
-      largeConfirmStage: 0,
-      answerText: savedMsg,
-      errorCode: null,
-      errorText: '',
-      silenceRetries: 0,
-    });
-
     await speakAndMaybeListen(fullSavedSpeech, {
       listenAfter: true,
       context: 'after_save',
