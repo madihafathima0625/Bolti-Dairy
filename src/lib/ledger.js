@@ -13,6 +13,8 @@
  *   site: string (optional),
  *   note: string (optional),
  *   hours: number (optional, display only, never used in calculations),
+ *   days: number (optional, work only, 1-366),
+ *   rate: number (optional, rupees per day, work only),
  *   createdAt: string (ISO 8601)
  * }
  */
@@ -108,6 +110,35 @@ export function validateEntry(input) {
     normalizedHours = input.hours;
   }
 
+  // 5. Agreed work days/rate check
+  let normalizedDays = undefined;
+  let normalizedRate = undefined;
+  const hasDays = input.days !== undefined && input.days !== null;
+  const hasRate = input.rate !== undefined && input.rate !== null;
+  if (hasDays !== hasRate) {
+    return { ok: false, error: 'दिन और रोज़ की दर दोनों साथ होनी चाहिए।' };
+  }
+  if (hasDays) {
+    if (input.type !== 'work') {
+      return { ok: false, error: 'सिर्फ़ काम की एंट्री में दिन और दर हो सकती है।' };
+    }
+    if (!Number.isSafeInteger(input.days) || input.days < 1 || input.days > 366) {
+      return { ok: false, error: 'दिन 1 से 366 के बीच होने चाहिए।' };
+    }
+    if (!Number.isSafeInteger(input.rate) || input.rate <= 0 || input.rate > 10000000) {
+      return { ok: false, error: 'रोज़ की दर सही संख्या होनी चाहिए।' };
+    }
+    if (!Number.isSafeInteger(input.days * input.rate) || input.days * input.rate !== input.amount) {
+      return { ok: false, error: 'कुल राशि दिन × रोज़ की दर के बराबर होनी चाहिए।' };
+    }
+    normalizedDays = input.days;
+    normalizedRate = input.rate;
+  } else if (input.type !== 'work' &&
+      (Object.prototype.hasOwnProperty.call(input, 'days') ||
+       Object.prototype.hasOwnProperty.call(input, 'rate'))) {
+    return { ok: false, error: 'सिर्फ़ काम की एंट्री में दिन और दर हो सकती है।' };
+  }
+
   // 5. Site check (optional string)
   let normalizedSite = '';
   if (input.site !== undefined && input.site !== null) {
@@ -155,6 +186,7 @@ export function validateEntry(input) {
     site: normalizedSite,
     note: normalizedNote,
     ...(normalizedHours !== undefined ? { hours: normalizedHours } : {}),
+    ...(normalizedDays !== undefined ? { days: normalizedDays, rate: normalizedRate } : {}),
     createdAt: typeof input.createdAt === 'string' && input.createdAt.trim()
       ? input.createdAt.trim()
       : new Date().toISOString()
@@ -198,12 +230,52 @@ export function updateEntry(entries = [], id, changes = {}) {
   if (!Array.isArray(entries)) return [];
   return entries.map((item) => {
     if (item.id !== id) return item;
+    let normalizedChanges = { ...changes };
+    let clearAgreedDetails = false;
+    const hasPair = item.type === 'work' &&
+      Number.isSafeInteger(item.days) &&
+      Number.isSafeInteger(item.rate);
+
+    if (hasPair && Object.prototype.hasOwnProperty.call(changes, 'amount')) {
+      // A manually overridden amount ends the agreed-days/rate record.
+      delete normalizedChanges.days;
+      delete normalizedChanges.rate;
+      clearAgreedDetails = true;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(normalizedChanges, 'days') ||
+        Object.prototype.hasOwnProperty.call(normalizedChanges, 'rate')) {
+      const nextDays = Object.prototype.hasOwnProperty.call(normalizedChanges, 'days')
+        ? normalizedChanges.days
+        : item.days;
+      const nextRate = Object.prototype.hasOwnProperty.call(normalizedChanges, 'rate')
+        ? normalizedChanges.rate
+        : item.rate;
+      if (nextDays === null || nextRate === null) {
+        delete normalizedChanges.days;
+        delete normalizedChanges.rate;
+        clearAgreedDetails = true;
+      } else {
+        const days = nextDays ?? item.days;
+        const rate = nextRate ?? item.rate;
+        if (Number.isSafeInteger(days) && Number.isSafeInteger(rate)) {
+          normalizedChanges.days = days;
+          normalizedChanges.rate = rate;
+          normalizedChanges.amount = days * rate;
+        }
+      }
+    }
+
     const merged = {
       ...item,
-      ...changes,
+      ...normalizedChanges,
       id: item.id, // ID remains immutable
       createdAt: item.createdAt // Creation timestamp preserved
     };
+    if (clearAgreedDetails) {
+      delete merged.days;
+      delete merged.rate;
+    }
     if (
       Object.prototype.hasOwnProperty.call(changes, 'hours') &&
       (changes.hours === null || changes.hours === undefined || changes.hours === '')
@@ -355,13 +427,26 @@ export function pending(entries = [], filter) {
  */
 export function daysWorked(entries = [], filter) {
   const list = filterEntries(entries, filter);
-  const distinctWorkDates = new Set();
+  const agreedDateSet = new Set();
+  let agreedDays = 0;
   for (const item of list) {
-    if (item.type === 'work' && item.date) {
-      distinctWorkDates.add(item.date);
+    if (item.type === 'work' && Number.isSafeInteger(item.days) && item.days > 0) {
+      agreedDays += item.days;
+      if (item.date) agreedDateSet.add(item.date);
     }
   }
-  return distinctWorkDates.size;
+  // One clear overlap rule: agreed day-count entries contribute their recorded
+  // days; ordinary work entries do not add a second day on a date already
+  // represented by an agreed entry.
+  const ordinaryDistinctDates = new Set();
+  for (const item of list) {
+    if (item.type === 'work' && item.date &&
+        (!Number.isSafeInteger(item.days) || item.days <= 0) &&
+        !agreedDateSet.has(item.date)) {
+      ordinaryDistinctDates.add(item.date);
+    }
+  }
+  return agreedDays + ordinaryDistinctDates.size;
 }
 
 /**
@@ -438,6 +523,8 @@ export function findPossibleDuplicate(entries = [], candidate) {
   const candAmount = Number(candidate.amount);
   const candDate = candidate.date;
   const candSite = typeof candidate.site === 'string' ? candidate.site.trim() : '';
+  const candDays = candidate.days;
+  const candRate = candidate.rate;
 
   if (!candType || !Number.isSafeInteger(candAmount) || candAmount <= 0 || !candDate) {
     return null;
@@ -448,6 +535,7 @@ export function findPossibleDuplicate(entries = [], candidate) {
       if (!entry || entry.type !== candType || entry.amount !== candAmount || entry.date !== candDate) {
         return false;
       }
+      if (entry.days !== candDays || entry.rate !== candRate) return false;
       const entrySite = typeof entry.site === 'string' ? entry.site.trim() : '';
       if (!candSite && !entrySite) return true;
       if (!candSite || !entrySite) return false;

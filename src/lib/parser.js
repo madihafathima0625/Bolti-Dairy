@@ -76,6 +76,7 @@ const CURRENCY_WORDS = ['रुपये', 'रुपए', 'रुपया', '�
 const UNIT_WORDS = [
   'घंटे', 'घंटा', 'घण्टे', 'घण्टा', 'hour', 'hours', 'hr', 'hrs',
   'दिन', 'day', 'days', 'बजे', 'am', 'pm',
+  'रोज़', 'रोज', 'roz', 'daily', 'per', 'दिनका', 'din',
   'तारीख', 'ता', 'tarikh', 'tareekh'
 ];
 
@@ -175,6 +176,54 @@ function getHinglishWordValue(word) {
     return HINGLISH_NUMBER_WORDS[w];
   }
   return null;
+}
+
+/**
+ * Extracts optional agreed work days/rate fields without converting them into
+ * money, hours, or dates. This helper is deterministic and never guesses.
+ */
+export function parseAgreedWorkDetails(text) {
+  if (!text || typeof text !== 'string') return { days: null, rate: null, total: null };
+  const norm = normalize(text);
+
+  let days = null;
+  const dayMatch =
+    /(?:^|\s)(\d+|एक|दो|दोनों|तीन|चार|पांच|पाँच|छह|छः|सात|आठ|नौ|दस|gyaarah|gyarah|barah|tera|chaudah|pandrah|solah|satrah|atharah|unnis|bees|six|seven|eight|nine|ten|one|two|three|four|five)\s*(?:दिन|दिनों|din|day|days)(?=\s|$)/i.exec(norm);
+  if (dayMatch) {
+    const raw = dayMatch[1];
+    days = /^\d+$/.test(raw)
+      ? Number(raw)
+      : (getWordValue(raw) ?? getHinglishWordValue(raw));
+  }
+
+  let rate = null;
+  const explicitRateMatch =
+    /(?:^|\s)(\d+|एक|दो|तीन|चार|पांच|पाँच|छह|सात|आठ|नौ|दस|ek|do|teen|char|chaar|panch|paanch|six|seven|eight|nine|ten)\s*(?:रोज़|रोज|daily|per\s+day|roz)\b|(?:रोज़|रोज|daily|per\s+day|roz|दिन\s+का|din\s+ka)\s*(\d+|एक|दो|तीन|चार|पांच|पाँच|छह|सात|आठ|नौ|दस|ek|do|teen|char|chaar|panch|paanch|six|seven|eight|nine|ten)/i.exec(norm);
+  if (explicitRateMatch) {
+    const raw = explicitRateMatch[1] || explicitRateMatch[2];
+    if (/^\d+$/.test(raw)) {
+      rate = Number(raw);
+    } else {
+      const candidates = parseAmounts(explicitRateMatch[0]);
+      if (candidates.length >= 1) rate = candidates.find((candidate) => candidate.value > 0)?.value ?? null;
+    }
+  }
+
+  const totalCandidates = parseAmounts(text).filter((candidate) =>
+    !candidate.followedByUnit && candidate.value !== rate
+  );
+  let total = days && totalCandidates.length === 1
+    ? totalCandidates[0].value
+    : null;
+  if (days && total === null) {
+    const afterKe = /(?:के|ke)\s+(.+?)(?:काम|work|kaam|kam)?$/i.exec(norm);
+    if (afterKe) {
+      const candidates = parseAmounts(afterKe[1]).filter((candidate) => !candidate.followedByUnit);
+      if (candidates.length === 1) total = candidates[0].value;
+    }
+  }
+
+  return { days, rate, total };
 }
 
 function getAnyWordValue(word) {
@@ -713,6 +762,8 @@ function extractQuerySite(rawText) {
  *   intent: 'work' | 'payment' | 'advance' | 'query_earned' | 'query_received' | 'query_pending' | 'query_days' | 'query_last_advance' | 'query_ranking' | 'query_full_statement' | 'unknown' | 'ambiguous',
  *   amount: number | null,
  *   hours: number | null,
+ *   days: number | null,
+ *   rate: number | null,
  *   date: string,
  *   site: string | null,
  *   dateRange?: { start: string, end: string } | null,
@@ -730,6 +781,8 @@ export function parseUtterance(text, options = {}) {
   let needsClarification = false;
   let amount = null;
   let hours = null;
+  let days = null;
+  let rate = null;
   let date = baseToday;
   let site = extractSite(transcript);
 
@@ -739,6 +792,8 @@ export function parseUtterance(text, options = {}) {
       intent: 'unknown',
       amount: null,
       hours: null,
+      days: null,
+      rate: null,
       date: baseToday,
       site: null,
       warnings: [],
@@ -894,6 +949,39 @@ export function parseUtterance(text, options = {}) {
     }
   }
 
+  // Optional agreed work days/rate. Day counts and daily rates are kept out of
+  // the generic amount extraction and are only accepted for work entries.
+  let agreedDetails = { days: null, rate: null, total: null };
+  if (intent === 'unknown') {
+    const inferred = parseAgreedWorkDetails(transcript);
+    if (inferred.days !== null || inferred.rate !== null || inferred.total !== null) {
+      intent = 'work';
+      needsClarification = false;
+    }
+  }
+  if (intent === 'work') {
+    agreedDetails = parseAgreedWorkDetails(transcript);
+    days = agreedDetails.days;
+    rate = agreedDetails.rate;
+  }
+
+  if (intent === 'work' && days !== null && rate === null) {
+    if (agreedDetails.total !== null) {
+      if (agreedDetails.total % days === 0) {
+        rate = agreedDetails.total / days;
+        amount = agreedDetails.total;
+      } else {
+        needsClarification = 'amount_days_division';
+      }
+    } else {
+      needsClarification = 'rate_missing';
+    }
+  } else if (intent === 'work' && rate !== null && days === null) {
+    needsClarification = 'days_missing';
+  } else if (intent === 'work' && days !== null && rate !== null) {
+    amount = days * rate;
+  }
+
   // If intent requires clarification (like ambiguous or unknown), amount is null
   if (needsClarification) {
     return {
@@ -903,16 +991,19 @@ export function parseUtterance(text, options = {}) {
       hours,
       date,
       site,
+      days,
+      rate,
       warnings,
       needsClarification
     };
   }
 
   // Validation of money amount for work, payment, and advance
-  if (moneyCandidates.length === 0) {
+  const hasAgreedWorkAmount = intent === 'work' && days !== null && rate !== null;
+  if (!hasAgreedWorkAmount && moneyCandidates.length === 0) {
     needsClarification = 'amount_missing';
     amount = null;
-  } else {
+  } else if (!hasAgreedWorkAmount) {
     // Check distinct amount values
     const distinctValues = Array.from(new Set(moneyCandidates.map((c) => c.value)));
 
@@ -946,6 +1037,8 @@ export function parseUtterance(text, options = {}) {
     intent,
     amount,
     hours,
+    days,
+    rate,
     date,
     site,
     warnings,

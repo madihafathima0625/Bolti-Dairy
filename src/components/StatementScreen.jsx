@@ -305,6 +305,12 @@ export const StatementScreen = ({
                 if (item.hours !== undefined && item.hours !== null) {
                   detailParts.push(`${item.hours} ${t('confirm_field_hours')}`);
                 }
+                if (item.days !== undefined && item.rate !== undefined) {
+                  detailParts.push(t('history_agreed_details', {
+                    days: item.days,
+                    rate: formatRupee(item.rate),
+                  }));
+                }
                 return (
                   <tr key={item.id}>
                     <td>{item.date}</td>

@@ -17,6 +17,7 @@ import {
   parseUtterance,
   parseConfirmation,
   parseAmounts,
+  parseAgreedWorkDetails,
 } from '../lib/parser';
 import {
   createEntry,
@@ -215,9 +216,18 @@ export function buildReadbackText(draft, warnings = [], todayStr) {
   let base = '';
 
   if (draft.type === 'work') {
-    base = site
-      ? t('readback_work', { date: dateWord, site: `${site} के साइट पर `, amount: draft.amount })
-      : t('readback_work_no_site', { date: dateWord, amount: draft.amount });
+    if (Number.isSafeInteger(draft.days) && Number.isSafeInteger(draft.rate)) {
+      base = t('readback_agreed_work', {
+        date: dateWord,
+        days: draft.days,
+        rate: numberToHindiWords(draft.rate),
+        amount: numberToHindiWords(draft.amount),
+      });
+    } else {
+      base = site
+        ? t('readback_work', { date: dateWord, site: `${site} के साइट पर `, amount: draft.amount })
+        : t('readback_work_no_site', { date: dateWord, amount: draft.amount });
+    }
   } else if (draft.type === 'payment') {
     base = site
       ? t('readback_payment', { site: `${site} `, date: dateWord, amount: draft.amount })
@@ -1637,12 +1647,31 @@ export function createVoiceFlowController(deps = {}) {
       const amount = candidates[0].value;
       const warnings = state.warnings.filter((warning) => warning !== 'large_amount');
       if (amount > 50000) warnings.push('large_amount');
-      await enterConfirming({ ...state.draft, amount }, warnings);
+      const corrected = { ...state.draft, amount };
+      delete corrected.days;
+      delete corrected.rate;
+      await enterConfirming(corrected, warnings);
       return;
     }
 
     // Confirmation state: parse yes/no (unless large_amount)
     if ((state.flowState === 'confirming' || state.listenContext === 'confirm') && state.draft) {
+      if (Number.isSafeInteger(state.draft.days) && Number.isSafeInteger(state.draft.rate)) {
+        const correction = parseAgreedWorkDetails(text);
+        if (correction.days !== null || correction.rate !== null) {
+          const days = correction.days ?? state.draft.days;
+          const rate = correction.rate ?? state.draft.rate;
+          if (days >= 1 && days <= 366 && rate > 0) {
+            await enterConfirming({
+              ...state.draft,
+              days,
+              rate,
+              amount: days * rate,
+            }, state.warnings);
+            return;
+          }
+        }
+      }
       if (/(?:^|\s)(?:बदलो|बदलें|बदल|गलत है|सही नहीं)(?:\s|$)/i.test(normalize(text))) {
         setState({
           flowState: 'clarifying',
@@ -1801,6 +1830,82 @@ export function createVoiceFlowController(deps = {}) {
         });
         await handleTranscript(clarifiedText);
         return;
+      } else if (reason === 'rate_missing') {
+        const details = parseAgreedWorkDetails(text);
+        const rateCandidates = parseAmounts(text).filter((candidate) =>
+          candidate.value > 0
+        );
+        const rate = details.rate || (rateCandidates.length === 1 ? rateCandidates[0].value : null);
+        if (Number.isSafeInteger(rate) && rate > 0 && Number.isSafeInteger(prev.days) && prev.days > 0) {
+          const amount = prev.days * rate;
+          await enterConfirming({
+            type: 'work',
+            amount,
+            days: prev.days,
+            rate,
+            date: prev.date,
+            site: resolveCanonicalSite(prev.site, state.entries),
+            note: '',
+            transcript: prev.transcript,
+          }, prev.warnings || []);
+        } else {
+          await speakAndMaybeListen(t('clarify_rate_missing'), {
+            listenAfter: true,
+            context: 'clarify',
+          });
+        }
+        return;
+      } else if (reason === 'days_missing') {
+        const details = parseAgreedWorkDetails(text);
+        const dayCandidates = parseAmounts(text).filter((candidate) =>
+          candidate.followedByUnit && /^दिन|day|days|din/.test(candidate.unit || '')
+        );
+        const days = details.days || (dayCandidates.length === 1 ? dayCandidates[0].value : null);
+        if (Number.isSafeInteger(days) && days >= 1 && days <= 366 &&
+            Number.isSafeInteger(prev.rate) && prev.rate > 0) {
+          const amount = days * prev.rate;
+          await enterConfirming({
+            type: 'work',
+            amount,
+            days,
+            rate: prev.rate,
+            date: prev.date,
+            site: resolveCanonicalSite(prev.site, state.entries),
+            note: '',
+            transcript: prev.transcript,
+          }, prev.warnings || []);
+        } else {
+          await speakAndMaybeListen(t('clarify_days_missing'), {
+            listenAfter: true,
+            context: 'clarify',
+          });
+        }
+        return;
+      } else if (reason === 'amount_days_division') {
+        const details = parseAgreedWorkDetails(text);
+        const rateCandidates = parseAmounts(text).filter((candidate) =>
+          candidate.value > 0
+        );
+        const rate = details.rate || (rateCandidates.length === 1 ? rateCandidates[0].value : null);
+        if (Number.isSafeInteger(rate) && rate > 0 &&
+            Number.isSafeInteger(prev.days) && prev.days > 0) {
+          await enterConfirming({
+            type: 'work',
+            amount: prev.days * rate,
+            days: prev.days,
+            rate,
+            date: prev.date,
+            site: resolveCanonicalSite(prev.site, state.entries),
+            note: '',
+            transcript: prev.transcript,
+          }, prev.warnings || []);
+        } else {
+          await speakAndMaybeListen(t('clarify_amount_days_division'), {
+            listenAfter: true,
+            context: 'clarify',
+          });
+        }
+        return;
       } else if (reason === 'amount_missing' || reason === 'amount_multiple') {
         const followParsed = parseUtterance(text, { today: getToday() });
         const cands = parseAmounts(text).filter((c) => !c.followedByUnit);
@@ -1944,6 +2049,12 @@ export function createVoiceFlowController(deps = {}) {
 
       if (reason === 'amount_missing') {
         message = t('clarify_amount_missing');
+      } else if (reason === 'rate_missing') {
+        message = t('clarify_rate_missing');
+      } else if (reason === 'days_missing') {
+        message = t('clarify_days_missing');
+      } else if (reason === 'amount_days_division') {
+        message = t('clarify_amount_days_division');
       } else if (reason === 'period_unknown') {
         message = t('query_period_clarify');
       } else if (reason === 'amount_multiple') {
@@ -1991,6 +2102,8 @@ export function createVoiceFlowController(deps = {}) {
       site: resolveCanonicalSite(parsed.site, state.entries),
       note: '',
       ...(parsed.hours !== null && parsed.hours !== undefined ? { hours: parsed.hours } : {}),
+      ...(parsed.days !== null && parsed.days !== undefined ? { days: parsed.days } : {}),
+      ...(parsed.rate !== null && parsed.rate !== undefined ? { rate: parsed.rate } : {}),
       transcript: parsed.transcript,
     };
 

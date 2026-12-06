@@ -19,6 +19,46 @@ import {
 
 describe('Bolti Diary - Ledger Module', () => {
   describe('Entry Creation & Validation', () => {
+    it('validates optional agreed work days and rate as a pair', () => {
+      expect(createEntry({
+        type: 'work', amount: 3000, days: 6, rate: 500, date: '2026-11-28',
+      }).ok).toBe(true);
+      expect(createEntry({
+        type: 'work', amount: 3000, days: 6, date: '2026-11-28',
+      }).ok).toBe(false);
+      expect(createEntry({
+        type: 'work', amount: 3000, rate: 500, date: '2026-11-28',
+      }).ok).toBe(false);
+      expect(createEntry({
+        type: 'work', amount: 2999, days: 6, rate: 500, date: '2026-11-28',
+      }).ok).toBe(false);
+      expect(createEntry({
+        type: 'work', amount: 3000, days: 367, rate: 500, date: '2026-11-28',
+      }).ok).toBe(false);
+      expect(createEntry({
+        type: 'payment', amount: 3000, days: 6, rate: 500, date: '2026-11-28',
+      }).ok).toBe(false);
+    });
+
+    it('keeps days/rate consistent during updates', () => {
+      const entry = createEntry({
+        id: 'agreed',
+        type: 'work',
+        amount: 3000,
+        days: 6,
+        rate: 500,
+        date: '2026-11-28',
+      }).entry;
+      const changedDays = updateEntry([entry], 'agreed', { days: 7 });
+      expect(changedDays[0]).toMatchObject({ amount: 3500, days: 7, rate: 500 });
+      const changedRate = updateEntry([entry], 'agreed', { rate: 600 });
+      expect(changedRate[0]).toMatchObject({ amount: 3600, days: 6, rate: 600 });
+      const overridden = updateEntry([entry], 'agreed', { amount: 3200 });
+      expect(overridden[0].amount).toBe(3200);
+      expect(overridden[0].days).toBeUndefined();
+      expect(overridden[0].rate).toBeUndefined();
+    });
+
     it('creates a valid work entry with generated id and createdAt', () => {
       const res = createEntry({
         type: 'work',
@@ -257,6 +297,35 @@ describe('Bolti Diary - Ledger Module', () => {
   });
 
   describe('daysWorked and Same-Date Behaviour', () => {
+    it('counts agreed days and prevents ordinary same-date entries from doubling', () => {
+      const entries = [
+        createEntry({
+          id: 'agreed',
+          type: 'work',
+          amount: 3000,
+          days: 6,
+          rate: 500,
+          date: '2026-11-27',
+          site: 'Sharma ji',
+        }).entry,
+        createEntry({
+          type: 'work',
+          amount: 400,
+          date: '2026-11-27',
+          site: 'Sharma ji',
+        }).entry,
+        createEntry({
+          type: 'work',
+          amount: 500,
+          date: '2026-11-28',
+          site: 'Sharma ji',
+        }).entry,
+      ];
+
+      expect(daysWorked(entries)).toBe(7);
+      expect(daysWorked(entries, { site: 'Sharma ji' })).toBe(7);
+    });
+
     it('counts two work entries on the same date as 1 day worked', () => {
       const entries = [
         createEntry({ type: 'work', amount: 250, date: '2026-11-27', note: 'Morning shift' }).entry,
@@ -443,6 +512,32 @@ describe('Bolti Diary - Ledger Module', () => {
   });
 
   describe('Duplicate Detection (findPossibleDuplicate)', () => {
+    it('compares days and rate for agreed work duplicates', () => {
+      const existing = createEntry({
+        type: 'work',
+        amount: 3000,
+        days: 6,
+        rate: 500,
+        date: '2026-11-28',
+        site: 'Sharma ji',
+      }).entry;
+      expect(findPossibleDuplicate([existing], {
+        type: 'work',
+        amount: 3000,
+        days: 6,
+        rate: 500,
+        date: '2026-11-28',
+        site: 'शर्मा जी',
+      })).toEqual(existing);
+      expect(findPossibleDuplicate([existing], {
+        type: 'work',
+        amount: 3000,
+        days: 5,
+        rate: 600,
+        date: '2026-11-28',
+        site: 'Sharma ji',
+      })).toBeNull();
+    });
     it('returns matching entry for identical type, amount, date, and matching site variants or empty sites', () => {
       const existing = createEntry({
         type: 'work',

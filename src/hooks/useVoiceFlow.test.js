@@ -377,6 +377,60 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     return { ctrl, speechIn, speechOut, transitions };
   }
 
+  it('clarifies missing agreed work rate and repeats the computed draft', async () => {
+    const { ctrl, speechIn, speechOut } = setupPartner({ autoListen: false });
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('छह दिन काम किया');
+
+    expect(ctrl.getState().clarification.reason).toBe('rate_missing');
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      'रोज़ का कितना तय हुआ था?',
+      { lang: 'hi-IN' }
+    );
+
+    await ctrl.handleTranscript('पांच सौ रोज़');
+    expect(ctrl.getState().draft).toMatchObject({
+      type: 'work',
+      days: 6,
+      rate: 500,
+      amount: 3000,
+    });
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      expect.stringContaining('दर्ज करूँ'),
+      { lang: 'hi-IN' }
+    );
+  });
+
+  it('clarifies missing agreed work days and computes the draft total', async () => {
+    const { ctrl, speechIn } = setupPartner({ autoListen: false });
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('रोज़ 500 काम किया');
+
+    expect(ctrl.getState().clarification.reason).toBe('days_missing');
+
+    await ctrl.handleTranscript('6 दिन');
+    expect(ctrl.getState().draft).toMatchObject({
+      type: 'work',
+      days: 6,
+      rate: 500,
+      amount: 3000,
+    });
+  });
+
+  it('corrects agreed days at confirmation and recomputes the total', async () => {
+    const { ctrl, speechIn } = setupPartner();
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('छह दिन रोज़ 500 काम किया');
+    expect(ctrl.getState().draft.amount).toBe(3000);
+
+    await speechIn.triggerFinal('नहीं, सात दिन');
+    expect(ctrl.getState().draft).toMatchObject({
+      days: 7,
+      rate: 500,
+      amount: 3500,
+    });
+  });
+
   it('auto-listen starts ONLY AFTER speak promise resolves (never while speaking)', async () => {
     const speechIn = makeMockSpeechInput({ supported: true });
     let resolveSpeak;

@@ -109,6 +109,17 @@ export function buildFullStatementSummary(entries = [], { site = '', dateRange =
     if (totalAdvancesAmount > 0) {
       spokenParts.push(t('full_statement_advances', { amount: totalAdvancesAmount }));
     }
+    const agreedEntries = scopedEntries.filter((entry) =>
+      entry.type === 'work' &&
+      Number.isSafeInteger(entry.days) &&
+      Number.isSafeInteger(entry.rate)
+    );
+    if (agreedEntries.length > 0) {
+      const rates = Array.from(new Set(agreedEntries.map((entry) => entry.rate))).sort((a, b) => a - b);
+      spokenParts.push(t('full_statement_agreed_details', {
+        rates: rates.join(' और '),
+      }));
+    }
     spokenParts.push(...splitSentences(getBalanceText(balance)));
     spokenParts.push(t('full_statement_days', { days: workDays }));
     if (lastPaymentDate) {

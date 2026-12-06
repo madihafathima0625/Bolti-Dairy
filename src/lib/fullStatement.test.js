@@ -20,6 +20,27 @@ function entry(type, amount, date, site = '', createdAt = `${date}T12:00:00.000Z
 }
 
 describe('full statement summary', () => {
+  it('mentions recorded agreed rates neutrally and without averaging differing rates', () => {
+    const entries = [
+      createEntry({
+        type: 'work', amount: 3000, days: 6, rate: 500,
+        date: '2026-11-01', site: 'Sharma ji',
+      }).entry,
+      createEntry({
+        type: 'work', amount: 2400, days: 4, rate: 600,
+        date: '2026-11-02', site: 'Sharma ji',
+      }).entry,
+      entry('payment', 2000, '2026-11-03', 'Sharma ji'),
+    ];
+    const summary = buildFullStatementSummary(entries, { site: 'Sharma ji' });
+
+    expect(summary.workDays).toBe(10);
+    expect(summary.totalEarned).toBe(5400);
+    expect(summary.spokenText).toContain('रोज़ की दरें दर्ज हैं');
+    expect(summary.spokenText).toContain('500 और 600');
+    expect(summary.spokenText).not.toMatch(/underpaid|cheated|कम वेतन|ठगा|कम भुगतान/i);
+  });
+
   it('uses the ledger selectors for work-only totals and distinct work days', () => {
     const entries = [
       entry('work', 500, '2026-11-01', 'Sharma ji'),

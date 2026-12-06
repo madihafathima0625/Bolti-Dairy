@@ -603,6 +603,11 @@ export const HistoryScreen = ({
                             {item.hours} {t('confirm_field_hours')}
                           </span>
                         )}
+                        {item.days !== undefined && item.rate !== undefined && (
+                          <span className="history-meta-chip">
+                            {t('history_agreed_details', { days: item.days, rate: formatRupee(item.rate) })}
+                          </span>
+                        )}
                         {item.note && (
                           <p className="history-row-note">{item.note}</p>
                         )}

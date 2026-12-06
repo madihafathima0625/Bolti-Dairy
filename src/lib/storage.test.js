@@ -36,6 +36,32 @@ describe('Bolti Diary - Storage Module', () => {
     expect(isPersistent()).toBe(true);
   });
 
+  it('round trips agreed days/rate and imports old entries unchanged', () => {
+    const agreed = createEntry({
+      id: 'agreed-1',
+      type: 'work',
+      amount: 3000,
+      days: 6,
+      rate: 500,
+      date: '2026-11-20',
+      site: 'Sharma ji',
+    }).entry;
+    const oldEntry = createEntry({
+      id: 'old-1',
+      type: 'work',
+      amount: 350,
+      date: '2026-11-21',
+    }).entry;
+    delete oldEntry.days;
+    delete oldEntry.rate;
+
+    const exported = exportJson([agreed, oldEntry]);
+    expect(Array.isArray(JSON.parse(exported))).toBe(true);
+    const imported = importJson(exported);
+    expect(imported.ok).toBe(true);
+    expect(imported.entries).toEqual([agreed, oldEntry]);
+  });
+
   it('handles empty storage gracefully returning []', () => {
     localStorage.removeItem(STORAGE_KEY);
     const loaded = loadEntries();

@@ -4,12 +4,56 @@ import {
   normalizeRecognitionText,
   parseAmounts,
   parseConfirmation,
-  parseUtterance
+  parseUtterance,
+  parseAgreedWorkDetails
 } from './parser';
 
 const FIXED_TODAY = '2026-11-28';
 
 describe('Bolti Diary - Hindi Utterance Parser Module', () => {
+  describe('agreed work days and rate', () => {
+    it('recognizes day count in Hindi, Hinglish and English', () => {
+      expect(parseAgreedWorkDetails('छह दिन काम किया')).toMatchObject({ days: 6, rate: null });
+      expect(parseAgreedWorkDetails('6 din kaam kiya')).toMatchObject({ days: 6, rate: null });
+      expect(parseAgreedWorkDetails('worked 6 days')).toMatchObject({ days: 6, rate: null });
+    });
+
+    it('recognizes explicit daily rate and does not reuse it as the total', () => {
+      expect(parseAgreedWorkDetails('रोज़ 500')).toMatchObject({ days: null, rate: 500 });
+      expect(parseAgreedWorkDetails('500 per day')).toMatchObject({ days: null, rate: 500 });
+      expect(parseAgreedWorkDetails('दिन का 500')).toMatchObject({ days: null, rate: 500 });
+    });
+
+    it('parses exact days/rate and missing-field flows', () => {
+      expect(parseUtterance('छह दिन रोज़ 500 काम किया', { today: FIXED_TODAY }))
+        .toMatchObject({ intent: 'work', days: 6, rate: 500, amount: 3000 });
+      expect(parseUtterance('छह दिन काम किया', { today: FIXED_TODAY }))
+        .toMatchObject({ intent: 'work', days: 6, rate: null, needsClarification: 'rate_missing' });
+      expect(parseUtterance('रोज़ 500 काम किया', { today: FIXED_TODAY }))
+        .toMatchObject({ intent: 'work', days: null, rate: 500, needsClarification: 'days_missing' });
+    });
+
+    it('computes even totals and asks for uneven totals', () => {
+      expect(parseAgreedWorkDetails('छह दिन के तीन हज़ार')).toEqual({
+        days: 6,
+        rate: null,
+        total: 3000,
+      });
+      expect(parseUtterance('छह दिन के तीन हज़ार', { today: FIXED_TODAY }))
+        .toMatchObject({ intent: 'work', days: 6, rate: 500, amount: 3000 });
+      expect(parseUtterance('छह दिन के दो हज़ार रुपये', { today: FIXED_TODAY }))
+        .toMatchObject({ intent: 'work', days: 6, needsClarification: 'amount_days_division' });
+    });
+
+    it('keeps legacy dihadi and ordinary work phrases unchanged', () => {
+      expect(parseUtterance('दिहाड़ी 500', { today: FIXED_TODAY }))
+        .toMatchObject({ intent: 'work', amount: 500, days: null, rate: null });
+      expect(parseUtterance('आज 500 रुपये काम किया', { today: FIXED_TODAY }))
+        .toMatchObject({ intent: 'work', amount: 500, days: null, rate: null });
+      expect(parseUtterance('8 घंटे काम किया 600 रुपये', { today: FIXED_TODAY }))
+        .toMatchObject({ intent: 'work', amount: 600, hours: 8, days: null, rate: null });
+    });
+  });
   describe('normalize()', () => {
     it('handles NFC, lowercase Latin, Devanagari numerals, commas, and nukta variations', () => {
       // Nuktas: ज़->ज, ड़->ड, ढ़->ढ

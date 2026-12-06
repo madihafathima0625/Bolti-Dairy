@@ -59,7 +59,14 @@ export const ConfirmationCard = ({
   const handleRepeatSummary = async () => {
     const text =
       readbackText ||
-      `${t('confirm_field_type')}: ${t(confirmationTypeKey)}, ${t('confirm_field_amount')} ₹${formatRupee(draft.amount)}, ${t('confirm_field_date')} ${draft.date}, ${t('confirm_field_site')} ${draft.site || t('confirm_site_missing')}. ${t('confirm_readback_question')}`;
+      (draft.days !== undefined && draft.rate !== undefined
+        ? t('readback_agreed_work', {
+          date: draft.date,
+          days: draft.days,
+          rate: formatRupee(draft.rate),
+          amount: formatRupee(draft.amount),
+        })
+        : `${t('confirm_field_type')}: ${t(confirmationTypeKey)}, ${t('confirm_field_amount')} ₹${formatRupee(draft.amount)}, ${t('confirm_field_date')} ${draft.date}, ${t('confirm_field_site')} ${draft.site || t('confirm_site_missing')}. ${t('confirm_readback_question')}`);
     const res = await speechOutput.speak(text, { lang: 'hi-IN' });
     if (res && !res.spoken && res.reason !== 'cancelled') {
       setSpokenFallback(text);
@@ -120,6 +127,18 @@ export const ConfirmationCard = ({
             <dt>{t('confirm_field_hours')}</dt>
             <dd>{draft.hours}</dd>
           </div>
+        )}
+        {draft.days !== undefined && draft.rate !== undefined && (
+          <>
+            <div className="confirmation-row">
+              <dt>{t('edit_days_label')}</dt>
+              <dd>{draft.days}</dd>
+            </div>
+            <div className="confirmation-row">
+              <dt>{t('edit_rate_label')}</dt>
+              <dd>₹{formatRupee(draft.rate)}</dd>
+            </div>
+          </>
         )}
       </dl>
 

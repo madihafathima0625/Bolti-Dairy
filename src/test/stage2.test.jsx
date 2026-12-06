@@ -46,6 +46,23 @@ const makeEntries = () => [
 
 // ── History Screen ───────────────────────────────────────────────
 describe('HistoryScreen', () => {
+  it('shows agreed days and rate together on a work row', () => {
+    const entries = [{
+      id: 'agreed-row',
+      type: 'work',
+      amount: 3000,
+      days: 6,
+      rate: 500,
+      date: '2026-11-28',
+      site: 'Sharma ji',
+      note: '',
+      createdAt: '2026-11-28T10:00:00.000Z',
+    }];
+    render(<HistoryScreen entries={entries} />);
+
+    expect(screen.getByTestId('history-row-agreed-row')).toHaveTextContent('6 दिन x ₹500');
+  });
+
   it('filters history by type, site and period and speaks the shown summary', async () => {
     const speakSpy = vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
     render(
@@ -396,6 +413,23 @@ describe('HistoryScreen', () => {
 
 // ── Statement Screen ─────────────────────────────────────────────
 describe('StatementScreen', () => {
+  it('shows agreed days and rate in the dated statement rows', () => {
+    const entries = [{
+      id: 'stmt-agreed',
+      type: 'work',
+      amount: 3000,
+      days: 6,
+      rate: 500,
+      date: '2026-11-28',
+      site: 'Sharma ji',
+      note: '',
+      createdAt: '2026-11-28T10:00:00.000Z',
+    }];
+    render(<StatementScreen entries={entries} />);
+
+    expect(screen.getByText(/6 दिन x ₹500/)).toBeInTheDocument();
+  });
+
   it('requires share preview confirmation and never opens a URL fallback', () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     if ('share' in navigator) delete navigator.share;

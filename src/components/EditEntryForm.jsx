@@ -17,6 +17,16 @@ export const EditEntryForm = ({ initialDraft, onSave, onCancel }) => {
       ? String(initialDraft.hours)
       : ''
   );
+  const [days, setDays] = useState(
+    initialDraft?.days !== undefined && initialDraft?.days !== null
+      ? String(initialDraft.days)
+      : ''
+  );
+  const [rate, setRate] = useState(
+    initialDraft?.rate !== undefined && initialDraft?.rate !== null
+      ? String(initialDraft.rate)
+      : ''
+  );
   const [validationError, setValidationError] = useState('');
 
   const handleSubmit = (e) => {
@@ -25,13 +35,23 @@ export const EditEntryForm = ({ initialDraft, onSave, onCancel }) => {
 
     const parsedAmount = Number(amount);
     const hasHours = hours.trim() !== '';
+    const hasDays = days.trim() !== '';
+    const hasRate = rate.trim() !== '';
+    const parsedDays = Number(days);
+    const parsedRate = Number(rate);
+    const pairAmount = hasDays && hasRate
+      ? parsedDays * parsedRate
+      : parsedAmount;
     const candidate = {
       type,
-      amount: parsedAmount,
+      amount: type === 'work' && hasDays && hasRate ? pairAmount : parsedAmount,
       date: date.trim(),
       site: site.trim(),
       note: note.trim(),
       ...(hasHours ? { hours: Number(hours) } : {}),
+      ...(type === 'work' && hasDays && hasRate
+        ? { days: parsedDays, rate: parsedRate }
+        : {}),
     };
 
     const check = createEntry(candidate);
@@ -42,9 +62,12 @@ export const EditEntryForm = ({ initialDraft, onSave, onCancel }) => {
 
     const hadInitialHours =
       initialDraft?.hours !== undefined && initialDraft?.hours !== null;
+    const hadInitialPair =
+      initialDraft?.days !== undefined && initialDraft?.rate !== undefined;
     onSave({
       ...candidate,
       ...(!hasHours && hadInitialHours ? { hours: null } : {}),
+      ...(!hasDays && !hasRate && hadInitialPair ? { days: null, rate: null } : {}),
     });
   };
 
@@ -75,10 +98,58 @@ export const EditEntryForm = ({ initialDraft, onSave, onCancel }) => {
           step="1"
           placeholder={t('edit_amount_placeholder')}
           value={amount}
-          onChange={(e) => setAmount(e.target.value)}
+          onChange={(e) => {
+            setAmount(e.target.value);
+            setDays('');
+            setRate('');
+          }}
           required
         />
       </div>
+
+      {type === 'work' && (
+        <>
+          <div className="form-field">
+            <label htmlFor="edit-days">{t('edit_days_label')}</label>
+            <input
+              id="edit-days"
+              type="number"
+              inputMode="numeric"
+              min="1"
+              max="366"
+              step="1"
+              placeholder={t('edit_days_placeholder')}
+              value={days}
+              onChange={(e) => {
+                const nextDays = e.target.value;
+                setDays(nextDays);
+                if (nextDays !== '' && rate !== '') {
+                  setAmount(String(Number(nextDays) * Number(rate)));
+                }
+              }}
+            />
+          </div>
+          <div className="form-field">
+            <label htmlFor="edit-rate">{t('edit_rate_label')}</label>
+            <input
+              id="edit-rate"
+              type="number"
+              inputMode="numeric"
+              min="1"
+              step="1"
+              placeholder={t('edit_rate_placeholder')}
+              value={rate}
+              onChange={(e) => {
+                const nextRate = e.target.value;
+                setRate(nextRate);
+                if (nextRate !== '' && days !== '') {
+                  setAmount(String(Number(days) * Number(nextRate)));
+                }
+              }}
+            />
+          </div>
+        </>
+      )}
 
       <div className="form-field">
         <label htmlFor="edit-date">{t('edit_date_label')}</label>
