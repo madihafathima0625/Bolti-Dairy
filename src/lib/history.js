@@ -13,11 +13,15 @@ export function filterHistoryEntries(entries = [], filters = {}, todayStr = getH
     type = 'all',
     site = '',
     period = 'all',
+    dateRange = null,
   } = filters || {};
 
   return sortedByDateDesc(entries).filter((entry) => {
     if (type !== 'all' && entry.type !== type) return false;
     if (site && !sitesMatch(entry.site, site)) return false;
+    if (dateRange) {
+      return entry.date >= dateRange.start && entry.date <= dateRange.end;
+    }
     if (period === 'today') return entry.date === todayStr;
     if (period === 'week') {
       const diff = (new Date(`${todayStr}T00:00:00Z`) - new Date(`${entry.date}T00:00:00Z`)) / 86400000;

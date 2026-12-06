@@ -1,6 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createVoiceFlowController, buildQueryAnswer } from './useVoiceFlow';
-import { createEntry, totalEarned, totalReceived, pending } from '../lib/ledger';
+import {
+  createEntry,
+  totalEarned,
+  totalReceived,
+  totalAdvances,
+  pending,
+} from '../lib/ledger';
+import { filterHistoryEntries } from '../lib/history';
 import {
   buildFullStatementSummary,
   buildFullStatementDetails,
@@ -308,18 +315,20 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     autoListen = true,
     onNavigate,
     onHistoryFilter,
+    onStatementFilter,
     getHistoryFilters,
     onUpdateEntry,
     onDeleteEntry,
     onVoiceDeleteRequest,
     onVoiceDeleteEnd,
     onVoiceEditRequest,
+    speechOutput: suppliedSpeechOutput,
     storage,
   } = {}) {
     const speechIn = makeMockSpeechInput({ supported: true });
     let pendingSpeakResolvers = [];
 
-    const speechOut = {
+    const speechOut = suppliedSpeechOutput || {
       isSupported: () => true,
       hasVoice: () => !noVoice,
       speak: vi.fn(() => {
@@ -350,6 +359,7 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
       echoDelayMs: 0,
       onNavigate,
       onHistoryFilter,
+      onStatementFilter,
       getHistoryFilters,
       onUpdateEntry,
       onDeleteEntry,
@@ -438,7 +448,7 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
   });
 
   it('keeps a confirmed entry in memory but warns if local save fails', async () => {
-    const { ctrl, speechIn, speechOut } = setupPartner({
+    const { ctrl, speechOut } = setupPartner({
       storage: {
         loadEntries: () => [],
         saveEntries: () => false,
@@ -447,8 +457,8 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     });
 
     await ctrl.handleMicTap();
-    await speechIn.triggerFinal('आज 400 रुपये काम किया');
-    await speechIn.triggerFinal('हाँ');
+    await ctrl.handleTranscript('आज 400 रुपये काम किया');
+    await ctrl.handleTranscript('हाँ');
 
     expect(ctrl.getState().entries).toHaveLength(1);
     expect(ctrl.getState().entries[0].amount).toBe(400);
@@ -589,7 +599,7 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     await speechIn.triggerFinal('हिस्ट्री दिखाओ');
     expect(onNavigate).toHaveBeenLastCalledWith('history');
     expect(speechOut.speak).toHaveBeenLastCalledWith(
-      'ठीक है, इतिहास खोल रहा हूँ। काम, भुगतान या पिछली एंट्री—क्या देखना है?',
+      'इस अवधि में कोई एंट्री नहीं मिली।',
       { lang: 'hi-IN' }
     );
 
@@ -956,13 +966,314 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
 
     await ctrl.handleTranscript('only Verma ji');
     expect(onNavigate).toHaveBeenLastCalledWith('history');
-    expect(filters).toEqual({ type: 'all', site: 'Verma ji', period: 'all' });
+    expect(filters).toEqual({
+      type: 'all',
+      site: 'Verma ji',
+      period: 'all',
+      dateRange: null,
+    });
     expect(speechOut.speak.mock.lastCall[0]).toContain('1 एंट्री');
     expect(speechOut.speak.mock.lastCall[0]).toContain('Verma ji');
 
     await ctrl.handleTranscript('सब दिखाओ');
-    expect(filters).toEqual({ type: 'all', site: '', period: 'all' });
-    expect(speechOut.speak.mock.lastCall[0]).toContain('2 एंट्री');
+    expect(filters).toEqual({
+      type: 'all',
+      site: '',
+      period: 'all',
+      dateRange: null,
+    });
+    expect(speechOut.speak.mock.calls.some(([text]) => text.includes('कुल 2 एंट्री')))
+      .toBe(true);
+  });
+
+  it.each([
+    ['कमाई दिखाओ', 'work', totalEarned, 500],
+    ['मिले पैसे दिखाओ', 'payment', totalReceived, 200],
+    ['एडवांस दिखाओ', 'advance', totalAdvances, 100],
+  ])('speaks the %s total from the visible selector-filtered entries', async (command, type, selector, expected) => {
+    const entries = [
+      makeHistoryEntry({ id: 'work', amount: 500, site: 'Sharma ji' }),
+      makeHistoryEntry({ id: 'payment', type: 'payment', amount: 200, site: 'Sharma ji' }),
+      makeHistoryEntry({ id: 'advance', type: 'advance', amount: 100, site: 'Sharma ji' }),
+    ];
+    let filters = { type: 'all', site: '', period: 'all', dateRange: null };
+    const { ctrl, speechOut } = setupPartner({
+      autoListen: false,
+      storage: makeSeededStorage(entries),
+      getHistoryFilters: () => filters,
+      onHistoryFilter: (next) => {
+        filters = next;
+      },
+    });
+
+    await ctrl.handleTranscript(command);
+    const visible = filterHistoryEntries(entries, filters, '2026-11-28');
+    expect(visible.every((entry) => entry.type === type)).toBe(true);
+    expect(selector(visible)).toBe(expected);
+    expect(filters.type).toBe(type);
+    expect(speechOut.speak.mock.calls[0][0]).toContain(`${expected} रुपये`);
+    expect(speechOut.speak.mock.calls.slice(2).join(' ')).toContain('दर्ज हुए');
+  });
+
+  it('navigates and applies contractor and resolver date filters before speaking matching History totals', async () => {
+    const entries = [
+      makeHistoryEntry({ id: 'work-start', amount: 500, date: '2026-11-16', site: 'Sharma ji' }),
+      makeHistoryEntry({ id: 'payment-middle', type: 'payment', amount: 100, date: '2026-11-19', site: 'Sharma ji' }),
+      makeHistoryEntry({ id: 'work-end', amount: 200, date: '2026-11-22', site: 'शर्मा जी' }),
+      makeHistoryEntry({ id: 'outside-before', amount: 1000, date: '2026-11-15', site: 'Sharma ji' }),
+      makeHistoryEntry({ id: 'outside-after', amount: 1200, date: '2026-11-23', site: 'Sharma ji' }),
+      makeHistoryEntry({ id: 'other-site', amount: 900, date: '2026-11-21', site: 'Verma ji' }),
+    ];
+    const events = [];
+    let filters = { type: 'all', site: '', period: 'all', dateRange: null };
+    const speechOutput = {
+      isSupported: () => true,
+      hasVoice: () => true,
+      speak: vi.fn((text) => {
+        events.push(`speak:${text}`);
+        return Promise.resolve({ spoken: true });
+      }),
+      cancel: vi.fn(),
+    };
+    const { ctrl } = setupPartner({
+      autoListen: false,
+      storage: makeSeededStorage(entries),
+      getHistoryFilters: () => filters,
+      onNavigate: (screen) => events.push(`navigate:${screen}`),
+      onHistoryFilter: (next) => {
+        filters = next;
+        events.push('filters');
+      },
+      speechOutput,
+    });
+
+    await ctrl.handleTranscript('शर्मा जी की कमाई पिछले हफ्ते दिखाओ');
+
+    expect(events.slice(0, 3)).toEqual([
+      'navigate:history',
+      'filters',
+      expect.stringMatching(/^speak:/),
+    ]);
+    expect(filters).toMatchObject({
+      type: 'work',
+      site: 'Sharma ji',
+      period: 'custom',
+      dateRange: { start: '2026-11-16', end: '2026-11-22' },
+    });
+    const visible = filterHistoryEntries(entries, filters, '2026-11-28');
+    expect(visible.map((entry) => entry.id)).toEqual(['work-end', 'work-start']);
+    expect(totalEarned(visible)).toBe(700);
+    expect(speechOutput.speak.mock.calls[0][0]).toBe('कुल कमाई 700 रुपये।');
+    expect(speechOutput.speak.mock.calls.map(([text]) => text).join(' '))
+      .not.toContain('1000 रुपये');
+  });
+
+  it('reads show-all entries newest-first in pages of five and offers the next page only when needed', async () => {
+    const entries = Array.from({ length: 6 }, (_, index) => makeHistoryEntry({
+      id: `show-${index}`,
+      amount: (6 - index) * 100,
+      date: `2026-11-${String(28 - index).padStart(2, '0')}`,
+    }));
+    const { ctrl, speechOut } = setupPartner({
+      autoListen: false,
+      storage: makeSeededStorage(entries),
+    });
+
+    await ctrl.handleTranscript('show entries');
+    expect(speechOut.speak.mock.calls[0][0]).toBe('कुल 6 एंट्री हैं।');
+    expect(speechOut.speak.mock.calls.slice(1, 6).map(([text]) => text)).toHaveLength(5);
+    expect(speechOut.speak.mock.calls[1][0]).toContain('छह सौ');
+    expect(speechOut.speak.mock.calls[5][0]).toContain('दो सौ');
+    expect(speechOut.speak.mock.calls[6][0]).toBe('और बताऊँ?');
+
+    await ctrl.handleTranscript('हाँ');
+    expect(speechOut.speak.mock.calls[7][0]).toContain('एक सौ');
+    expect(speechOut.speak.mock.calls).toHaveLength(8);
+  });
+
+  it('navigates to an empty filtered History result and says no entries without totals', async () => {
+    const onNavigate = vi.fn();
+    const onHistoryFilter = vi.fn();
+    const { ctrl, speechOut } = setupPartner({
+      autoListen: false,
+      storage: makeSeededStorage([
+        makeHistoryEntry({ id: 'existing', amount: 500, site: 'Sharma ji' }),
+      ]),
+      onNavigate,
+      onHistoryFilter,
+    });
+
+    await ctrl.handleTranscript('Gupta ji ki kamai last week dikhao');
+
+    expect(onNavigate).toHaveBeenLastCalledWith('history');
+    expect(onHistoryFilter).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'work',
+      site: 'Gupta ji',
+      dateRange: { start: '2026-11-16', end: '2026-11-22' },
+    }));
+    expect(speechOut.speak).toHaveBeenCalledTimes(1);
+    expect(speechOut.speak.mock.calls[0][0]).toBe('इस अवधि में कोई एंट्री नहीं मिली।');
+  });
+
+  it('sends full-statement filters to Statement before speaking matching selector totals', async () => {
+    const entries = [
+      makeHistoryEntry({ id: 'work-start', amount: 500, date: '2026-11-16', site: 'Sharma ji' }),
+      makeHistoryEntry({ id: 'payment-end', type: 'payment', amount: 100, date: '2026-11-22', site: 'Sharma ji' }),
+      makeHistoryEntry({ id: 'outside', amount: 900, date: '2026-11-15', site: 'Sharma ji' }),
+      makeHistoryEntry({ id: 'other-site', amount: 1000, date: '2026-11-20', site: 'Verma ji' }),
+    ];
+    const events = [];
+    let statementFilters = null;
+    const speechOutput = {
+      isSupported: () => true,
+      hasVoice: () => true,
+      speak: vi.fn((text) => {
+        events.push(`speak:${text}`);
+        return Promise.resolve({ spoken: true });
+      }),
+      cancel: vi.fn(),
+    };
+    const { ctrl } = setupPartner({
+      autoListen: false,
+      storage: makeSeededStorage(entries),
+      onNavigate: (screen) => events.push(`navigate:${screen}`),
+      onStatementFilter: (next) => {
+        statementFilters = next;
+        events.push('filters');
+      },
+      speechOutput,
+    });
+
+    await ctrl.handleTranscript('Sharma ji ka hisaab last week dikhao');
+
+    expect(events.slice(0, 3)).toEqual([
+      'navigate:statement',
+      'filters',
+      expect.stringMatching(/^speak:/),
+    ]);
+    expect(statementFilters).toEqual({
+      site: 'Sharma ji',
+      period: 'custom',
+      dateRange: { start: '2026-11-16', end: '2026-11-22' },
+    });
+    const visible = filterHistoryEntries(entries, {
+      type: 'all',
+      site: statementFilters.site,
+      period: statementFilters.period,
+      dateRange: statementFilters.dateRange,
+    }, '2026-11-28');
+    const summary = buildFullStatementSummary(entries, {
+      site: statementFilters.site,
+      dateRange: statementFilters.dateRange,
+    });
+    expect(totalEarned(visible)).toBe(summary.totalEarned);
+    expect(totalReceived(visible)).toBe(summary.totalReceived);
+    expect(speechOutput.speak.mock.calls.map(([text]) => text)).toEqual(summary.spokenParts);
+  });
+
+  it('navigates home before speaking its stored balance, but ordinary balance questions stay put', async () => {
+    const entries = [
+      makeHistoryEntry({ id: 'work', amount: 500 }),
+      makeHistoryEntry({ id: 'payment', type: 'payment', amount: 200 }),
+    ];
+    const events = [];
+    const speechOutput = {
+      isSupported: () => true,
+      hasVoice: () => true,
+      speak: vi.fn((text) => {
+        events.push(`speak:${text}`);
+        return Promise.resolve({ spoken: true });
+      }),
+      cancel: vi.fn(),
+    };
+    const onNavigate = vi.fn((screen) => events.push(`navigate:${screen}`));
+    const { ctrl } = setupPartner({
+      autoListen: false,
+      storage: makeSeededStorage(entries),
+      onNavigate,
+      speechOutput,
+    });
+
+    await ctrl.handleTranscript('balance dikhao');
+    const answer = buildQueryAnswer('query_pending', entries);
+    expect(onNavigate).toHaveBeenLastCalledWith('home');
+    expect(events[0]).toBe('navigate:home');
+    expect(speechOutput.speak).toHaveBeenLastCalledWith(answer, { lang: 'hi-IN' });
+
+    onNavigate.mockClear();
+    await ctrl.handleTranscript('कितना बाकी है');
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(speechOutput.speak).toHaveBeenLastCalledWith(
+      buildQueryAnswer('query_pending', entries),
+      { lang: 'hi-IN' }
+    );
+  });
+
+  it('does not start listening until all spoken show results finish', async () => {
+    const resolvers = [];
+    const speechOutput = {
+      isSupported: () => true,
+      hasVoice: () => true,
+      speak: vi.fn(() => new Promise((resolve) => resolvers.push(resolve))),
+      cancel: vi.fn(),
+    };
+    const entries = [
+      makeHistoryEntry({ id: 'newest', amount: 200, date: '2026-11-28' }),
+      makeHistoryEntry({ id: 'older', amount: 100, date: '2026-11-27' }),
+    ];
+    const { ctrl, speechIn } = setupPartner({
+      storage: makeSeededStorage(entries),
+      speechOutput,
+      autoListen: true,
+    });
+    const result = ctrl.handleTranscript('show entries');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(speechOutput.speak).toHaveBeenCalledTimes(1);
+    expect(speechIn.start).not.toHaveBeenCalled();
+
+    resolvers.shift()({ spoken: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(speechOutput.speak).toHaveBeenCalledTimes(2);
+    expect(speechIn.start).not.toHaveBeenCalled();
+
+    resolvers.shift()({ spoken: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(speechOutput.speak).toHaveBeenCalledTimes(3);
+    expect(speechIn.start).not.toHaveBeenCalled();
+
+    resolvers.shift()({ spoken: true });
+    await result;
+    expect(speechIn.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels the remaining show-result sentences when interrupted', async () => {
+    let resolveSpeech;
+    const speechOutput = {
+      isSupported: () => true,
+      hasVoice: () => true,
+      speak: vi.fn(() => new Promise((resolve) => {
+        resolveSpeech = resolve;
+      })),
+      cancel: vi.fn(),
+    };
+    const { ctrl } = setupPartner({
+      autoListen: false,
+      storage: makeSeededStorage([
+        makeHistoryEntry({ id: 'newest', amount: 200, date: '2026-11-28' }),
+        makeHistoryEntry({ id: 'older', amount: 100, date: '2026-11-27' }),
+      ]),
+      speechOutput,
+    });
+
+    const result = ctrl.handleTranscript('show entries');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(speechOutput.speak).toHaveBeenCalledTimes(1);
+    await ctrl.handleMicTap();
+    resolveSpeech({ spoken: false, reason: 'cancelled' });
+    await result;
+
+    expect(speechOutput.cancel).toHaveBeenCalled();
+    expect(speechOutput.speak).toHaveBeenCalledTimes(1);
   });
 
   it('reads the visible History newest first in pages of at most five entries', async () => {
@@ -1648,6 +1959,7 @@ describe('useVoiceFlow — Full Hisaab (Milestone 9)', () => {
 
     try {
       const summaryPromise = ctrl.handleTranscript('Sharma ji ka poora hisaab');
+      await vi.advanceTimersByTimeAsync(0);
       expect(output.speak).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(12000);
       await summaryPromise;
@@ -1681,6 +1993,7 @@ describe('useVoiceFlow — Full Hisaab (Milestone 9)', () => {
 
       const summaryPromise = speechIn.triggerFinal('Sharma ji ka poora hisaab');
       const expected = buildFullStatementSummary(entries, { site: 'Sharma ji' });
+      await vi.advanceTimersByTimeAsync(0);
       expect(pendingSpeech).toHaveLength(1);
       expect(speechIn.start).toHaveBeenCalledTimes(1);
 
@@ -1762,6 +2075,7 @@ describe('useVoiceFlow — Full Hisaab (Milestone 9)', () => {
     ], speechOut);
 
     const summaryPromise = ctrl.handleTranscript('full statement');
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(speechOut.speak).toHaveBeenCalledTimes(1);
     await ctrl.handleMicTap();
     resolveSpeech({ spoken: false, reason: 'cancelled' });

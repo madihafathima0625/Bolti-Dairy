@@ -33,12 +33,15 @@ export const StatementScreen = ({
   onSelectedSiteChange,
   selectedPeriod: controlledPeriod,
   onSelectedPeriodChange,
+  selectedDateRange: controlledDateRange = null,
+  onSelectedDateRangeChange,
 }) => {
   const [localSite, setLocalSite] = useState('');
   const [localPeriod, setLocalPeriod] = useState('all');
   const [sharePreviewText, setSharePreviewText] = useState('');
   const selectedSite = controlledSite ?? localSite;
   const selectedPeriod = controlledPeriod ?? localPeriod;
+  const selectedDateRange = controlledDateRange;
   const setSelectedSite = onSelectedSiteChange || setLocalSite;
   const setSelectedPeriod = onSelectedPeriodChange || setLocalPeriod;
 
@@ -57,6 +60,11 @@ export const StatementScreen = ({
   }, [entries]);
 
   const periodFilteredRows = useMemo(() => {
+    if (selectedDateRange) {
+      return entries.filter((item) =>
+        item.date >= selectedDateRange.start && item.date <= selectedDateRange.end
+      );
+    }
     if (selectedPeriod === 'all') return entries;
     const todayStr = getTodayDisplay();
     if (selectedPeriod === 'today') return entries.filter((item) => item.date === todayStr);
@@ -74,7 +82,7 @@ export const StatementScreen = ({
       return entries.filter((item) => item.date.slice(0, 7) === month);
     }
     return entries;
-  }, [entries, selectedPeriod]);
+  }, [entries, selectedPeriod, selectedDateRange]);
 
   const periodAndSiteFilter = (item) =>
     (!selectedSite || sitesMatch(item.site, selectedSite));
@@ -95,7 +103,9 @@ export const StatementScreen = ({
     return t('history_type_work');
   };
 
-  const periodLabel = {
+  const periodLabel = selectedDateRange
+    ? t('query_period_range', selectedDateRange)
+    : {
     all: t('history_period_all'),
     today: t('history_period_today'),
     week: t('history_period_week'),
@@ -175,6 +185,9 @@ export const StatementScreen = ({
               onChange={(e) => setSelectedSite(e.target.value)}
             >
               <option value="">{t('statement_site_all')}</option>
+              {selectedSite && !sites.some((site) => siteKey(site) === siteKey(selectedSite)) && (
+                <option value={selectedSite}>{selectedSite}</option>
+              )}
               {sites.map((site) => (
                 <option key={site} value={site}>
                   {site}
@@ -186,14 +199,22 @@ export const StatementScreen = ({
             <label htmlFor="statement-period-filter">{t('statement_period_filter')}</label>
             <select
               id="statement-period-filter"
-              value={selectedPeriod}
-              onChange={(e) => setSelectedPeriod(e.target.value)}
+              value={selectedDateRange ? 'custom' : selectedPeriod}
+              onChange={(e) => {
+                onSelectedDateRangeChange?.(null);
+                setSelectedPeriod(e.target.value);
+              }}
             >
               <option value="all">{t('history_period_all')}</option>
               <option value="today">{t('history_period_today')}</option>
               <option value="week">{t('history_period_week')}</option>
               <option value="month">{t('history_period_month')}</option>
               <option value="last-month">{t('history_period_last_month')}</option>
+              {selectedDateRange && (
+                <option value="custom">
+                  {t('query_period_range', selectedDateRange)}
+                </option>
+              )}
             </select>
           </div>
         </div>

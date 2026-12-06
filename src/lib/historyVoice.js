@@ -1,8 +1,77 @@
 import { normalize, parseAmounts, parseUtterance } from './parser';
+import { hasPeriodCue, resolvePeriod } from './periodResolver';
 import { sitesMatch } from './siteMatch';
 
 const HISTORY_CUES = /(?:इतिहास|हिस्ट्री|history|एंट्री|entries?|दिखाओ|दिखा|dikhao|show|only|just|sirf|keval|सिर्फ|केवल)/i;
 const CLEAR_FILTERS = /(?:सब\s*(?:कुछ\s*)?दिखाओ|सभी\s*(?:एंट्री\s*)?दिखाओ|filter\s*हटाओ|filters?\s*(?:clear|reset)|clear\s*filters?|show\s*all)/i;
+const SHOW_VERB = /(?:दिखाओ|दिखाइए|दिखा|खोलो|खोलिए|open|show|read|पढ़कर|पढ़\s+के|सुनाओ|dikhao|dikha|kholo|suno|sunao)/i;
+
+export function parseShowCommand(text, todayStr) {
+  const norm = normalize(text);
+  if (!norm) return null;
+  if (/^(?:read my history|read history|read my entries)$/i.test(norm)) return null;
+
+  const parsed = parseUtterance(text, { today: todayStr });
+  const hasAmount = parseAmounts(text).length > 0;
+  const dateRange = parsed.dateRange || resolvePeriod(text, todayStr);
+  const periodLength = dateRange &&
+    /(?:पिछले|pichhle?|last)\s+\d+\s+(?:दिन|din|days?)/i.test(norm);
+  if (hasAmount && !periodLength) return null;
+  if (hasPeriodCue(text) && !dateRange) return null;
+
+  if (
+    /(?:हिसाब(?:\s+पर्ची)?|स्टेटमेंट|statement|hisaab).*?(?:दिखाओ|दिखाइए|दिखा|खोलो|खोलिए|show|open|read|dikhao|kholo)/i.test(norm)
+  ) {
+    return {
+      screen: 'statement',
+      kind: 'full-statement',
+      site: parsed.site || '',
+      dateRange,
+    };
+  }
+
+  const homeCommand =
+    /^(?:होम|घर)(?:\s+(?:पर\s+)?(?:जाओ|जाइए|चलो|खोलो|दिखाओ))?$|^(?:go\s+(?:to\s+)?home|open\s+home|home)$/i
+      .test(norm);
+  const balanceShow =
+    /(?:बाकी|बकाया|balance|pending)/i.test(norm) && SHOW_VERB.test(norm);
+  if (homeCommand || balanceShow) {
+    return { screen: 'home', kind: 'balance' };
+  }
+
+  const hasHistoryCue =
+    /(?:इतिहास|हिस्ट्री|history|एंट्री|entries?|सब\s+एंट्री|all\s+entries)/i.test(norm);
+  const allEntriesCommand =
+    /(?:सब(?:\s+कुछ)?\s+दिखाओ|सभी\s*(?:एंट्री\s*)?दिखाओ|filter\s*हटाओ|clear\s*filters?|show\s+all|सब\s+एंट्री|सभी\s+एंट्री|all\s+entries|show\s+entries|open\s+history|हिस्ट्री\s+खोल|इतिहास\s+खोल)/i
+      .test(norm);
+  const type = /(?:काम|मजदूरी|दिहाड़ी|कमाई|kamai|kamaya|kaam|\bwork(?:ed|s)?\b|\bwage?s?\b|\bearned\b)/i.test(norm)
+    ? 'work'
+    : /(?:मिले\s+पैसे|पैसे\s+मिले|भुगतान|पैसा\s+मिला|payments?|\bpaid\b|\breceived\b|paise?\s+mile)/i.test(norm)
+      ? 'payment'
+      : /(?:एडवांस|पेशगी|अग्रिम|\badvance\b)/i.test(norm)
+        ? 'advance'
+        : 'all';
+  const typeEntryCommand = type !== 'all' && (
+    SHOW_VERB.test(norm) || /(?:एंट्री|entries?|काम\s+की\s+एंट्री)/i.test(norm)
+  );
+  const site = parsed.site || '';
+
+  if (!allEntriesCommand && !typeEntryCommand &&
+      !(hasHistoryCue && SHOW_VERB.test(norm))) {
+    return null;
+  }
+
+  return {
+    screen: 'history',
+    kind: type,
+    clearFilters: type === 'all',
+    filters: {
+      ...(type !== 'all' ? { type } : {}),
+      ...(site ? { site } : {}),
+      ...(dateRange ? { period: 'custom', dateRange } : {}),
+    },
+  };
+}
 
 function getHistoryPeriod(text) {
   const norm = normalize(text);
@@ -17,7 +86,7 @@ export function parseHistoryFilterCommand(text, todayStr) {
   const norm = normalize(text);
   if (!norm) return null;
   if (CLEAR_FILTERS.test(norm)) {
-    return { clear: true, filters: { type: 'all', site: '', period: 'all' } };
+    return { clear: true, filters: { type: 'all', site: '', period: 'all', dateRange: null } };
   }
 
   const hasAmount = parseAmounts(text).some((amount) => !amount.followedByUnit);

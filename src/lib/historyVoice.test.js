@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   parseHistoryEdit,
   parseHistoryFilterCommand,
+  parseShowCommand,
   resolveHistorySelection,
 } from './historyVoice';
 
@@ -12,6 +13,58 @@ const entries = [
 ];
 
 describe('History voice parsing', () => {
+  it.each([
+    ['हिस्ट्री खोलो', 'history', 'all'],
+    ['open history', 'history', 'all'],
+    ['एंट्री दिखाओ', 'history', 'all'],
+    ['show entries', 'history', 'all'],
+    ['सब एंट्री', 'history', 'all'],
+    ['सब दिखाओ', 'history', 'all'],
+    ['filter हटाओ', 'history', 'all'],
+    ['कमाई दिखाओ', 'history', 'work'],
+    ['show kamai', 'history', 'work'],
+    ['काम की एंट्री', 'history', 'work'],
+    ['मिले पैसे दिखाओ', 'history', 'payment'],
+    ['payments dikhao', 'history', 'payment'],
+    ['एडवांस दिखाओ', 'history', 'advance'],
+    ['show advance', 'history', 'advance'],
+    ['हिसाब दिखाओ', 'statement', 'full-statement'],
+    ['statement kholo', 'statement', 'full-statement'],
+    ['शर्मा जी का हिसाब दिखाओ', 'statement', 'full-statement'],
+    ['बाकी दिखाओ', 'home', 'balance'],
+    ['balance dikhao', 'home', 'balance'],
+    ['होम पर जाओ', 'home', 'balance'],
+  ])('recognizes show command "%s"', (utterance, screen, kind) => {
+    expect(parseShowCommand(utterance, '2026-11-28')).toMatchObject({ screen, kind });
+  });
+
+  it('combines contractor and exact resolver period filters for history and statement', () => {
+    expect(parseShowCommand('शर्मा जी की कमाई पिछले हफ्ते दिखाओ', '2026-11-28'))
+      .toMatchObject({
+        screen: 'history',
+        kind: 'work',
+        filters: {
+          type: 'work',
+          site: 'शर्मा जी',
+          period: 'custom',
+          dateRange: { start: '2026-11-16', end: '2026-11-22' },
+        },
+      });
+    expect(parseShowCommand('पिछले महीने का हिसाब दिखाओ', '2026-11-28'))
+      .toMatchObject({
+        screen: 'statement',
+        dateRange: { start: '2026-10-01', end: '2026-10-31' },
+      });
+    expect(parseShowCommand('पिछले महीने का हिसाब बताओ', '2026-11-28')).toBeNull();
+    expect(parseShowCommand('full statement', '2026-11-28')).toBeNull();
+  });
+
+  it('does not classify entry saves or ordinary balance queries as show commands', () => {
+    expect(parseShowCommand('आज 500 रुपये काम किया', '2026-11-28')).toBeNull();
+    expect(parseShowCommand('कितना बाकी है', '2026-11-28')).toBeNull();
+    expect(parseShowCommand('मैंने 200 दिए', '2026-11-28')).toBeNull();
+  });
+
   it.each([
     ['शर्मा जी की एंट्री दिखाओ', { site: 'शर्मा जी' }],
     ['sirf Sharma ji ki entry dikhao', { site: 'Sharma ji' }],
@@ -30,7 +83,7 @@ describe('History voice parsing', () => {
     expect(parseHistoryFilterCommand('show only Verma ji payment last month', '2026-11-28')?.filters)
       .toEqual({ type: 'payment', period: 'last-month', site: 'Verma ji' });
     expect(parseHistoryFilterCommand('filter हटाओ', '2026-11-28'))
-      .toEqual({ clear: true, filters: { type: 'all', site: '', period: 'all' } });
+      .toEqual({ clear: true, filters: { type: 'all', site: '', period: 'all', dateRange: null } });
   });
 
   it.each([

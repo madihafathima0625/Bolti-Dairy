@@ -57,6 +57,92 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     await waitFor(() => expect(start).toHaveBeenCalled());
   });
 
+  it('shows exact voice-selected History filters before speaking their total', async () => {
+    const now = new Date();
+    const today = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('-');
+    const yesterdayDate = new Date(now);
+    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+    const yesterday = [
+      yesterdayDate.getFullYear(),
+      String(yesterdayDate.getMonth() + 1).padStart(2, '0'),
+      String(yesterdayDate.getDate()).padStart(2, '0'),
+    ].join('-');
+    saveEntries([
+      {
+        id: 'range-work-start',
+        type: 'work',
+        amount: 500,
+        date: today,
+        site: 'Sharma ji',
+        note: '',
+        createdAt: `${today}T10:00:00.000Z`,
+      },
+      {
+        id: 'range-work-end',
+        type: 'work',
+        amount: 200,
+        date: today,
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: `${today}T11:00:00.000Z`,
+      },
+      {
+        id: 'range-payment',
+        type: 'payment',
+        amount: 100,
+        date: today,
+        site: 'Sharma ji',
+        note: '',
+        createdAt: `${today}T12:00:00.000Z`,
+      },
+      {
+        id: 'outside-work',
+        type: 'work',
+        amount: 1000,
+        date: yesterday,
+        site: 'Sharma ji',
+        note: '',
+        createdAt: `${yesterday}T10:00:00.000Z`,
+      },
+    ]);
+
+    let handlers;
+    const originalRecognition = window.SpeechRecognition;
+    window.SpeechRecognition = vi.fn();
+    vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
+    vi.spyOn(speechInput, 'start').mockImplementation((options) => {
+      handlers = options;
+      return true;
+    });
+    const speak = vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
+
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
+      fireEvent.click(screen.getByTestId('global-mic-button'));
+      await waitFor(() => expect(handlers).toBeDefined());
+      speak.mockClear();
+
+      await act(async () => {
+        await handlers.onFinal('Sharma ji ki kamai aaj dikhao');
+      });
+
+      expect(screen.getByTestId('history-row-range-work-start')).toBeInTheDocument();
+      expect(screen.getByTestId('history-row-range-work-end')).toBeInTheDocument();
+      expect(screen.queryByTestId('history-row-range-payment')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('history-row-outside-work')).not.toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'अवधि' })).toHaveValue('custom');
+      expect(speak).toHaveBeenNthCalledWith(1, 'कुल कमाई 700 रुपये।', { lang: 'hi-IN' });
+    } finally {
+      if (originalRecognition === undefined) delete window.SpeechRecognition;
+      else window.SpeechRecognition = originalRecognition;
+    }
+  });
+
   it('renders the three financial summary tiles and empty state initially', () => {
     render(<App />);
     expect(screen.getByText('कमाई')).toBeInTheDocument();

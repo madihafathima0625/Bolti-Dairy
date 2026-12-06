@@ -27,6 +27,7 @@ import {
   findPossibleDuplicate,
   totalEarned,
   totalReceived,
+  totalAdvances,
   pendingStatus,
   daysWorked,
   sortedByDateDesc,
@@ -37,6 +38,7 @@ import { filterHistoryEntries } from '../lib/history';
 import {
   parseHistoryEdit,
   parseHistoryFilterCommand,
+  parseShowCommand,
   resolveHistorySelection,
 } from '../lib/historyVoice';
 import {
@@ -679,6 +681,7 @@ export function createVoiceFlowController(deps = {}) {
       type: filters.type || 'all',
       site: filters.site || '',
       period: filters.period || 'all',
+      dateRange: filters.dateRange || null,
     };
   }
 
@@ -719,8 +722,12 @@ export function createVoiceFlowController(deps = {}) {
     }
 
     const nextOffset = context.offset + page.length;
-    const parts = page.map((entry) => historyEntrySpeech(entry));
-    if (context.offerMore) {
+    const parts = [
+      ...(context.offset === 0 ? context.prefixParts || [] : []),
+      ...page.map((entry) => historyEntrySpeech(entry)),
+    ];
+    const hasMoreEntries = nextOffset < context.entries.length;
+    if (context.offerMore && (!context.onlyOfferWhenMore || hasMoreEntries)) {
       parts.push(t('history_voice_more_offer'));
       historyReadContext = { ...context, offset: nextOffset };
     } else {
@@ -730,6 +737,119 @@ export function createVoiceFlowController(deps = {}) {
     await speakTextInParts(parts, {
       listenAfter: true,
       context: 'history_read',
+    });
+  }
+
+  async function showHistoryCommand(command) {
+    const actionEpoch = epoch;
+    clearSessionSilenceTimer();
+    const filters = {
+      ...(command.clearFilters
+        ? { type: 'all', site: '', period: 'all', dateRange: null }
+        : currentHistoryFilters()),
+      ...command.filters,
+    };
+    if (filters.site) filters.site = resolveCanonicalSite(filters.site, state.entries);
+
+    historyReadContext = null;
+    pendingHistorySelection = null;
+    selectedHistoryEntry = null;
+    lastQueryContext = null;
+    onNavigate('history');
+    onHistoryFilter(filters);
+    await waitMs(0);
+    if (actionEpoch !== epoch) return;
+
+    const visible = filterHistoryEntries(state.entries, filters, getToday());
+    if (!visible.length) {
+      await speakAndMaybeListen(t('history_voice_no_matching_entries'), {
+        listenAfter: true,
+        context: 'utterance',
+      });
+      return;
+    }
+
+    const prefixParts = [];
+    if (command.kind === 'work') {
+      prefixParts.push(t('history_voice_show_earned', { amount: totalEarned(visible) }));
+    } else if (command.kind === 'payment') {
+      prefixParts.push(t('history_voice_show_received', { amount: totalReceived(visible) }));
+    } else if (command.kind === 'advance') {
+      prefixParts.push(t('history_voice_show_advances', { amount: totalAdvances(visible) }));
+    }
+    prefixParts.push(t('history_voice_show_count', { count: visible.length }));
+
+    historyReadContext = {
+      entries: visible,
+      offset: 0,
+      pageSize: 5,
+      offerMore: visible.length > 5,
+      onlyOfferWhenMore: true,
+      prefixParts,
+    };
+    await speakHistoryReadPage();
+  }
+
+  async function showFullStatement(site, dateRange, { navigate = true } = {}) {
+    const actionEpoch = epoch;
+    const canonicalSite = site ? resolveCanonicalSite(site, state.entries) : '';
+    if (navigate) {
+      onNavigate('statement');
+      onStatementFilter({
+        site: canonicalSite,
+        period: dateRange ? 'custom' : 'all',
+        dateRange: dateRange || null,
+      });
+    }
+    await waitMs(0);
+    if (actionEpoch !== epoch) return;
+
+    const summary = buildFullStatementSummary(state.entries, {
+      site: canonicalSite,
+      dateRange,
+    });
+    clearSessionSilenceTimer();
+    pendingFullStatement = summary;
+    lastQueryContext = {
+      intent: 'query_full_statement',
+      site: canonicalSite || null,
+      dateRange: dateRange || null,
+    };
+    setState({
+      flowState: 'answering',
+      listenContext: 'utterance',
+      answerText: summary.spokenText,
+      fullStatementActive: true,
+      draft: null,
+      warnings: [],
+      clarification: null,
+    });
+    const summaryEpoch = epoch;
+    await speakTextInParts(summary.spokenParts, { listenAfter: true });
+    if (!summary.hasRecords && summaryEpoch === epoch && state.sessionActive) {
+      armSessionSilenceTimer();
+    }
+  }
+
+  async function showHomeBalance() {
+    const actionEpoch = epoch;
+    clearSessionSilenceTimer();
+    historyReadContext = null;
+    lastQueryContext = null;
+    onNavigate('home');
+    await waitMs(0);
+    if (actionEpoch !== epoch) return;
+    const answer = buildQueryAnswer('query_pending', state.entries);
+    setState({
+      flowState: 'answering',
+      listenContext: 'utterance',
+      answerText: answer,
+      fullStatementActive: false,
+      clarification: null,
+    });
+    await speakAndMaybeListen(answer, {
+      listenAfter: true,
+      context: 'utterance',
     });
   }
 
@@ -1322,13 +1442,30 @@ export function createVoiceFlowController(deps = {}) {
       return;
     }
 
-    const historyFilterCommand = !state.draft
+    const showCommand = !state.draft && state.listenContext !== 'clarify'
+      ? parseShowCommand(text, getToday())
+      : null;
+    if (showCommand) {
+      if (showCommand.screen === 'history') {
+        await showHistoryCommand(showCommand);
+      } else if (showCommand.screen === 'statement') {
+        await showFullStatement(showCommand.site, showCommand.dateRange);
+      } else if (showCommand.screen === 'home') {
+        await showHomeBalance();
+      }
+      return;
+    }
+
+    const historyFilterCommand = !state.draft && state.listenContext !== 'clarify'
       ? parseHistoryFilterCommand(text, getToday())
       : null;
     if (historyFilterCommand) {
       const filters = historyFilterCommand.clear
         ? historyFilterCommand.filters
         : { ...currentHistoryFilters(), ...historyFilterCommand.filters };
+      if (!historyFilterCommand.clear && historyFilterCommand.filters.period) {
+        filters.dateRange = historyFilterCommand.filters.dateRange || null;
+      }
       if (filters.site) filters.site = resolveCanonicalSite(filters.site, state.entries);
       historyReadContext = null;
       pendingHistorySelection = null;
@@ -1369,7 +1506,7 @@ export function createVoiceFlowController(deps = {}) {
     if (isStatementFilterRequest) {
       onNavigate('statement');
       const period = getPeriodFilter(normalize(text));
-      if (period) onStatementFilter({ period });
+      if (period) onStatementFilter({ period, dateRange: null });
       await speakAndMaybeListen(t('statement_filter_applied'), {
         listenAfter: true,
         context: 'utterance',
@@ -1747,31 +1884,7 @@ export function createVoiceFlowController(deps = {}) {
     }
 
     if (parsed.intent === 'query_full_statement' && parsed.needsClarification !== 'period_unknown') {
-      const summary = buildFullStatementSummary(state.entries, {
-        site: parsed.site,
-        dateRange: parsed.dateRange,
-      });
-      clearSessionSilenceTimer();
-      pendingFullStatement = summary;
-      lastQueryContext = {
-        intent: parsed.intent,
-        site: parsed.site || null,
-        dateRange: parsed.dateRange || null,
-      };
-      setState({
-        flowState: 'answering',
-        listenContext: 'utterance',
-        answerText: summary.spokenText,
-        fullStatementActive: true,
-        draft: null,
-        warnings: [],
-        clarification: null,
-      });
-      const summaryEpoch = epoch;
-      await speakTextInParts(summary.spokenParts, { listenAfter: true });
-      if (!summary.hasRecords && summaryEpoch === epoch && state.sessionActive) {
-        armSessionSilenceTimer();
-      }
+      await showFullStatement(parsed.site, parsed.dateRange, { navigate: false });
       return;
     }
 

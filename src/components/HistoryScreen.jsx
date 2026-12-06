@@ -56,6 +56,8 @@ export const HistoryScreen = ({
   onSelectedSiteChange,
   selectedPeriod = 'all',
   onSelectedPeriodChange,
+  selectedDateRange = null,
+  onSelectedDateRangeChange,
   voiceDeleteId = null,
   voiceEditRequest = null,
   onClearVoiceEditRequest,
@@ -73,9 +75,11 @@ export const HistoryScreen = ({
   const [localType, setLocalType] = useState('all');
   const [localSite, setLocalSite] = useState('');
   const [localPeriod, setLocalPeriod] = useState('all');
+  const [localDateRange, setLocalDateRange] = useState(null);
   const effectiveType = onSelectedTypeChange ? selectedType : localType;
   const effectiveSite = onSelectedSiteChange ? selectedSite : localSite;
   const effectivePeriod = onSelectedPeriodChange ? selectedPeriod : localPeriod;
+  const effectiveDateRange = onSelectedDateRangeChange ? selectedDateRange : localDateRange;
   const fileInputRef = useRef(null);
   const keepDeleteButtonRef = useRef(null);
   const deleteTimeoutRef = useRef(null);
@@ -108,8 +112,9 @@ export const HistoryScreen = ({
       type: effectiveType,
       site: effectiveSite,
       period: effectivePeriod,
+      dateRange: effectiveDateRange,
     }, todayStr);
-  }, [entries, effectiveType, effectiveSite, effectivePeriod]);
+  }, [entries, effectiveType, effectiveSite, effectivePeriod, effectiveDateRange]);
 
   const groups = groupEntriesByDate(filteredEntries);
 
@@ -351,6 +356,9 @@ export const HistoryScreen = ({
                 : setLocalSite(event.target.value)}
             >
               <option value="">{t('history_filter_all_sites')}</option>
+              {effectiveSite && !sites.some((site) => siteKey(site) === siteKey(effectiveSite)) && (
+                <option value={effectiveSite}>{effectiveSite}</option>
+              )}
               {sites.map((site) => (
                 <option key={site} value={site}>{site}</option>
               ))}
@@ -360,16 +368,24 @@ export const HistoryScreen = ({
             <label htmlFor="history-period-filter">{t('history_filter_period')}</label>
             <select
               id="history-period-filter"
-              value={effectivePeriod}
-              onChange={(event) => onSelectedPeriodChange
-                ? onSelectedPeriodChange(event.target.value)
-                : setLocalPeriod(event.target.value)}
+              value={effectiveDateRange ? 'custom' : effectivePeriod}
+              onChange={(event) => {
+                if (onSelectedDateRangeChange) onSelectedDateRangeChange(null);
+                else setLocalDateRange(null);
+                if (onSelectedPeriodChange) onSelectedPeriodChange(event.target.value);
+                else setLocalPeriod(event.target.value);
+              }}
             >
               <option value="all">{t('history_period_all')}</option>
               <option value="today">{t('history_period_today')}</option>
               <option value="week">{t('history_period_week')}</option>
               <option value="month">{t('history_period_month')}</option>
               <option value="last-month">{t('history_period_last_month')}</option>
+              {effectiveDateRange && (
+                <option value="custom">
+                  {t('query_period_range', effectiveDateRange)}
+                </option>
+              )}
             </select>
           </div>
         </div>

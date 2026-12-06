@@ -50,28 +50,33 @@ export const App = () => {
   const [historyType, setHistoryType] = useState('all');
   const [historySite, setHistorySite] = useState('');
   const [historyPeriod, setHistoryPeriod] = useState('all');
+  const [historyDateRange, setHistoryDateRange] = useState(null);
   const historyFiltersRef = useRef(null);
   historyFiltersRef.current = {
     type: historyType,
     site: historySite,
     period: historyPeriod,
+    dateRange: historyDateRange,
   };
   const [statementSite, setStatementSite] = useState('');
   const [statementPeriod, setStatementPeriod] = useState('all');
+  const [statementDateRange, setStatementDateRange] = useState(null);
   const [voiceDeleteId, setVoiceDeleteId] = useState(null);
   const [voiceEditRequest, setVoiceEditRequest] = useState(null);
   const voiceRequestNonceRef = useRef(0);
   const voiceFlow = useVoiceFlow({
     getHistoryFilters: () => historyFiltersRef.current,
     onNavigate: setActiveTab,
-    onHistoryFilter: ({ type, site, period }) => {
+    onHistoryFilter: ({ type, site, period, dateRange }) => {
       if (type !== undefined) setHistoryType(type);
       if (site !== undefined) setHistorySite(site);
       if (period !== undefined) setHistoryPeriod(period);
+      if (dateRange !== undefined) setHistoryDateRange(dateRange);
     },
-    onStatementFilter: ({ site, period }) => {
+    onStatementFilter: ({ site, period, dateRange }) => {
       if (site !== undefined) setStatementSite(site);
       if (period !== undefined) setStatementPeriod(period);
+      if (dateRange !== undefined) setStatementDateRange(dateRange);
     },
     onVoiceDeleteRequest: (id) => {
       voiceRequestNonceRef.current += 1;
@@ -420,6 +425,7 @@ export const App = () => {
                   className="quick-ask-button"
                   onClick={() => {
                     setHistoryPeriod('today');
+                    setHistoryDateRange(null);
                     setActiveTab('history');
                   }}
                 >
@@ -445,6 +451,8 @@ export const App = () => {
             onSelectedSiteChange={setHistorySite}
             selectedPeriod={historyPeriod}
             onSelectedPeriodChange={setHistoryPeriod}
+            selectedDateRange={historyDateRange}
+            onSelectedDateRangeChange={setHistoryDateRange}
             voiceDeleteId={voiceDeleteId}
             voiceEditRequest={voiceEditRequest}
             onClearVoiceEditRequest={() => setVoiceEditRequest(null)}
@@ -458,6 +466,8 @@ export const App = () => {
             onSelectedSiteChange={setStatementSite}
             selectedPeriod={statementPeriod}
             onSelectedPeriodChange={setStatementPeriod}
+            selectedDateRange={statementDateRange}
+            onSelectedDateRangeChange={setStatementDateRange}
           />
         )}
       </main>

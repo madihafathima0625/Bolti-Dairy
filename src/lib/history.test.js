@@ -40,4 +40,15 @@ describe('filterHistoryEntries', () => {
     expect(filterHistoryEntries(entries, { period: 'last-month' }, '2026-11-28')
       .map((entry) => entry.id)).toEqual(['last-month']);
   });
+
+  it('applies inclusive exact date ranges alongside type and contractor filters', () => {
+    const result = filterHistoryEntries(entries, {
+      type: 'work',
+      site: 'Sharma ji',
+      period: 'custom',
+      dateRange: { start: '2026-11-22', end: '2026-11-28' },
+    }, '2026-11-28');
+
+    expect(result.map((entry) => entry.id)).toEqual(['today-work', 'week-edge']);
+  });
 });

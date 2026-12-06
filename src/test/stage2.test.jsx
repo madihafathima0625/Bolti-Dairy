@@ -87,6 +87,31 @@ describe('HistoryScreen', () => {
     expect(screen.getByText('₹100')).toBeInTheDocument();
   });
 
+  it('applies an exact controlled date range to visible History entries', () => {
+    const dateRange = { start: '2026-11-27', end: '2026-11-27' };
+    render(
+      <HistoryScreen
+        entries={makeEntries()}
+        selectedType="all"
+        selectedSite=""
+        selectedPeriod="custom"
+        selectedDateRange={dateRange}
+        onSelectedTypeChange={vi.fn()}
+        onSelectedSiteChange={vi.fn()}
+        onSelectedPeriodChange={vi.fn()}
+        onSelectedDateRangeChange={vi.fn()}
+        onUpdateEntry={vi.fn()}
+        onDeleteEntry={vi.fn()}
+        onImportEntries={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByTestId('history-row-e1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('history-row-e2')).toBeInTheDocument();
+    expect(screen.getByTestId('history-row-e3')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'अवधि' })).toHaveValue('custom');
+  });
+
   it('renders empty state when entries is empty', () => {
     render(
       <HistoryScreen
@@ -424,6 +449,31 @@ describe('StatementScreen', () => {
     expect(screen.getByTestId('stmt-pending-status').textContent).toContain(
       'ठेकेदार को आपको ये पैसे देने हैं'
     );
+  });
+
+  it('uses the exact selected date range for statement rows and totals', () => {
+    const entries = makeEntries();
+    const dateRange = { start: '2026-11-27', end: '2026-11-27' };
+    const summary = buildFullStatementSummary(entries, { dateRange });
+    render(
+      <StatementScreen
+        entries={entries}
+        selectedSite=""
+        selectedPeriod="custom"
+        selectedDateRange={dateRange}
+        onSelectedSiteChange={vi.fn()}
+        onSelectedPeriodChange={vi.fn()}
+        onSelectedDateRangeChange={vi.fn()}
+      />
+    );
+    const amount = (testId) =>
+      Number(screen.getByTestId(testId).textContent.replace(/[^\d]/g, ''));
+
+    expect(amount('stmt-earned')).toBe(summary.totalEarned);
+    expect(amount('stmt-received')).toBe(summary.totalReceived);
+    expect(amount('stmt-pending-amount')).toBe(summary.balance.amount);
+    expect(screen.queryByText('₹500')).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'अवधि' })).toHaveValue('custom');
   });
 
   it('shows the same earned, received, and balance amounts as the spoken full statement', () => {
