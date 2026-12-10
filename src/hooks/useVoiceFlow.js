@@ -2211,6 +2211,12 @@ export function createVoiceFlowController(deps = {}) {
         ...(source.hours !== undefined && source.hours !== null && source.hours !== ''
           ? { hours: Number(source.hours) }
           : {}),
+        ...(source.days !== undefined && source.days !== null
+          ? { days: Number(source.days) }
+          : {}),
+        ...(source.rate !== undefined && source.rate !== null
+          ? { rate: Number(source.rate) }
+          : {}),
       };
 
       result = createEntry(entryInput);

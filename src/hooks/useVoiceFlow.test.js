@@ -401,6 +401,50 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     );
   });
 
+  it('saves voice-confirmed agreed work days and rate with the entry', async () => {
+    const { ctrl, speechIn } = setupPartner({ autoListen: false });
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('छह दिन रोज़ 500 काम किया');
+
+    await ctrl.confirmDraft();
+
+    expect(loadEntries()[0]).toMatchObject({
+      type: 'work',
+      amount: 3000,
+      days: 6,
+      rate: 500,
+    });
+  });
+
+  it('keeps ordinary voice work entries without agreed days or rate', async () => {
+    const { ctrl, speechIn } = setupPartner({ autoListen: false });
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('आज 500 रुपये काम किया');
+
+    await ctrl.confirmDraft();
+
+    const saved = loadEntries()[0];
+    expect(saved).toMatchObject({ type: 'work', amount: 500 });
+    expect(saved).not.toHaveProperty('days');
+    expect(saved).not.toHaveProperty('rate');
+  });
+
+  it('rejects an agreed-work amount mismatch without saving', async () => {
+    const { ctrl, speechIn } = setupPartner({ autoListen: false });
+    await ctrl.handleMicTap();
+    await speechIn.triggerFinal('आज 500 रुपये काम किया');
+
+    const result = await ctrl.confirmDraft({
+      ...ctrl.getState().draft,
+      days: 2,
+      rate: 300,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(ctrl.getState().entries).toHaveLength(0);
+    expect(loadEntries()).toHaveLength(0);
+  });
+
   it('clarifies missing agreed work days and computes the draft total', async () => {
     const { ctrl, speechIn } = setupPartner({ autoListen: false });
     await ctrl.handleMicTap();

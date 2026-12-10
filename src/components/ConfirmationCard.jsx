@@ -129,16 +129,7 @@ export const ConfirmationCard = ({
           </div>
         )}
         {draft.days !== undefined && draft.rate !== undefined && (
-          <>
-            <div className="confirmation-row">
-              <dt>{t('edit_days_label')}</dt>
-              <dd>{draft.days}</dd>
-            </div>
-            <div className="confirmation-row">
-              <dt>{t('edit_rate_label')}</dt>
-              <dd>₹{formatRupee(draft.rate)}</dd>
-            </div>
-          </>
+          <div className="confirmation-row"><dt>{t('edit_days_label')}</dt><dd>{t('confirm_agreed_details', { days: draft.days, rate: formatRupee(draft.rate) })}</dd></div>
         )}
       </dl>
 

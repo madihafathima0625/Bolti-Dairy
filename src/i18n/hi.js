@@ -139,6 +139,7 @@ const hi = {
   edit_rate_label: 'रोज़ की दर (₹)',
   edit_rate_placeholder: 'जैसे 500',
   history_agreed_details: '{days} दिन x ₹{rate}',
+  confirm_agreed_details: '{days} दिन × ₹{rate}',
   full_statement_agreed_details: 'आपके दर्ज हिसाब में रोज़ की दरें दर्ज हैं: {rates} रुपये रोज़।',
   clarify_intent_unclear: 'मैं समझा नहीं। कमाई, भुगतान या पेशगी — क्या दर्ज करें?',
   clarify_date_missing: 'तारीख़ समझ नहीं आई। आज या कल बताइए।',

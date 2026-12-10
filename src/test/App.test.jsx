@@ -437,6 +437,27 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
+  it('shows agreed work as days multiplied by the daily rate before confirmation', () => {
+    render(
+      <ConfirmationCard
+        draft={{
+          type: 'work',
+          amount: 3000,
+          days: 6,
+          rate: 500,
+          date: '2026-11-28',
+          site: 'शर्मा जी',
+        }}
+        onConfirm={vi.fn()}
+        onEdit={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('6 दिन × ₹500')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'दर्ज करें' })).toBeInTheDocument();
+  });
+
   it('keeps voice queries and subsequent voice saves consistent after editing and deleting in History', async () => {
     saveEntries([
       {
