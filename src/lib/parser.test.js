@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   normalize,
   normalizeRecognitionText,
@@ -11,6 +11,32 @@ import {
 const FIXED_TODAY = '2026-11-28';
 
 describe('Bolti Diary - Hindi Utterance Parser Module', () => {
+  it('uses the device-local date when no today value is supplied', () => {
+    const RealDate = Date;
+    const fixedTime = RealDate.parse('2026-03-10T20:00:00.000Z');
+    class DeviceLocalDate extends RealDate {
+      constructor(...args) {
+        super(...(args.length ? args : [fixedTime]));
+      }
+      getFullYear() {
+        return 2026;
+      }
+      getMonth() {
+        return 2;
+      }
+      getDate() {
+        return 11;
+      }
+    }
+    vi.stubGlobal('Date', DeviceLocalDate);
+
+    try {
+      expect(parseUtterance('आज 500 रुपये काम किया').date).toBe('2026-03-11');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   describe('agreed work days and rate', () => {
     it('recognizes day count in Hindi, Hinglish and English', () => {
       expect(parseAgreedWorkDetails('छह दिन काम किया')).toMatchObject({ days: 6, rate: null });

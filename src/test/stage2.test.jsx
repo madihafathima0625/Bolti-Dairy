@@ -5,6 +5,7 @@ import { HistoryScreen } from '../components/HistoryScreen';
 import { StatementScreen } from '../components/StatementScreen';
 import { importJson, exportJson } from '../lib/storage';
 import { buildFullStatementSummary } from '../lib/fullStatement';
+import { getLocalDateString } from '../lib/localDate';
 import * as speechInput from '../lib/speechInput';
 import * as speechOutput from '../lib/speechOutput';
 
@@ -299,6 +300,35 @@ describe('HistoryScreen', () => {
     expect(speakSpy).toHaveBeenCalledWith(downloadHelp, { lang: 'hi-IN' });
     fireEvent.click(screen.getByRole('button', { name: 'बैकअप वापस लाने की जानकारी सुनें' }));
     expect(speakSpy).toHaveBeenCalledWith(restoreHelp, { lang: 'hi-IN' });
+  });
+
+  it('uses the device-local date in the backup filename', () => {
+    vi.useFakeTimers();
+    const fixedNow = new Date('2026-03-10T20:00:00.000Z');
+    vi.setSystemTime(fixedNow);
+    let downloadName = '';
+    vi.stubGlobal('URL', {
+      createObjectURL: vi.fn(() => 'blob:test'),
+      revokeObjectURL: vi.fn(),
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+      downloadName = this.download;
+    });
+
+    try {
+      render(
+        <HistoryScreen
+          entries={makeEntries()}
+          onUpdateEntry={vi.fn()}
+          onDeleteEntry={vi.fn()}
+          onImportEntries={vi.fn()}
+        />
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'बैकअप डाउनलोड करें' }));
+      expect(downloadName).toBe(`bolti-diary-backup-${getLocalDateString(fixedNow)}.json`);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('editing an entry calls onUpdateEntry with the new values', async () => {

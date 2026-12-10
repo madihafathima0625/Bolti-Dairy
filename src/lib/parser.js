@@ -8,6 +8,7 @@
  */
 
 import { hasPeriodCue, resolvePeriod } from './periodResolver';
+import { getLocalDateString } from './localDate';
 
 // Comprehensive table of Hindi number words from 0 to 100 with common spelling variants
 const HINDI_NUMBER_WORDS = Object.freeze({
@@ -599,9 +600,9 @@ function toDateStr(dateOrStr) {
     return dateOrStr;
   }
   if (dateOrStr instanceof Date && !isNaN(dateOrStr)) {
-    return dateOrStr.toISOString().slice(0, 10);
+    return getLocalDateString(dateOrStr);
   }
-  return new Date().toISOString().slice(0, 10);
+  return getLocalDateString();
 }
 
 const QUERY_SITE_STOPWORDS = new Set([

@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { sortedByDateDesc } from '../lib/ledger';
 import { filterHistoryEntries } from '../lib/history';
 import { exportJson, importJson } from '../lib/storage';
+import { getLocalDateString } from '../lib/localDate';
 import { parseConfirmation } from '../lib/parser';
 import { siteKey } from '../lib/siteMatch';
 import * as speechInput from '../lib/speechInput';
@@ -273,7 +274,7 @@ export const HistoryScreen = ({
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getLocalDateString();
     a.href = url;
     a.download = `bolti-diary-backup-${todayStr}.json`;
     document.body.appendChild(a);
