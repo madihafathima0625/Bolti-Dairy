@@ -439,6 +439,40 @@ describe('HistoryScreen', () => {
     fireEvent.click(screen.getByText('हाँ, वापस लाएँ'));
     expect(onImport).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'e1' })]));
   });
+
+  it('does not show import success when saving the restored entries fails', async () => {
+    const onImport = vi.fn(() => false);
+    render(
+      <HistoryScreen
+        entries={[]}
+        onUpdateEntry={vi.fn()}
+        onDeleteEntry={vi.fn()}
+        onImportEntries={onImport}
+      />
+    );
+    const backup = new File([exportJson(makeEntries())], 'backup.json', {
+      type: 'application/json',
+    });
+    fireEvent.change(screen.getByTestId('backup-file-input'), {
+      target: { files: [backup] },
+    });
+
+    await waitFor(() => expect(screen.getByTestId('import-confirm-dialog')).toBeInTheDocument());
+    if (!globalThis.URL.createObjectURL) {
+      globalThis.URL.createObjectURL = vi.fn(() => 'blob:test');
+      globalThis.URL.revokeObjectURL = vi.fn();
+    }
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'बैकअप डाउनलोड करें' }).at(-1)
+    );
+    fireEvent.click(screen.getByText('हाँ, वापस लाएँ'));
+
+    expect(onImport).toHaveBeenCalled();
+    expect(screen.queryByTestId('import-success')).not.toBeInTheDocument();
+    expect(screen.getByTestId('import-error')).toHaveTextContent(
+      'हिसाब वापस आया, पर फोन में सेव नहीं हुआ।'
+    );
+  });
 });
 
 // ── Statement Screen ─────────────────────────────────────────────

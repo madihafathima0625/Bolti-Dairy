@@ -33,7 +33,7 @@ import {
   daysWorked,
   sortedByDateDesc,
 } from '../lib/ledger';
-import { loadEntries, saveEntries, isPersistent } from '../lib/storage';
+import { loadEntries, saveEntries, isPersistent, getStorageStatus } from '../lib/storage';
 import { sitesMatch, resolveCanonicalSite } from '../lib/siteMatch';
 import { filterHistoryEntries } from '../lib/history';
 import {
@@ -449,7 +449,7 @@ function buildSavedMessage(type, nextEntries) {
 export function createVoiceFlowController(deps = {}) {
   const speechIn = deps.speechInput || speechInput;
   const speechOut = deps.speechOutput || speechOutput;
-  const storageApi = deps.storage || { loadEntries, saveEntries, isPersistent };
+  const storageApi = deps.storage || { loadEntries, saveEntries, isPersistent, getStorageStatus };
   const getToday = deps.getToday || (() => getLocalTodayStr());
   const autoListen = deps.autoListen !== undefined ? deps.autoListen : true;
   const noVoiceDelayMs = deps.noVoiceDelayMs !== undefined
@@ -477,6 +477,11 @@ export function createVoiceFlowController(deps = {}) {
   const speechSupported = speechIn.isSupported();
   const initialEntries = storageApi.loadEntries();
   const persistent = storageApi.isPersistent();
+  const storageStatus = storageApi.getStorageStatus?.() || {
+    corrupt: false,
+    droppedInvalidCount: 0,
+    corruptCopySaved: null,
+  };
 
   let epoch = 0;
   let draftSequence = 0;
@@ -504,6 +509,7 @@ export function createVoiceFlowController(deps = {}) {
     recognitionFailures: 0,
     typedFallbackOffered: false,
     entries: initialEntries,
+    storageStatus,
     persistent,
     speechSupported,
     noHindiVoice: false,
@@ -2413,7 +2419,7 @@ export function createVoiceFlowController(deps = {}) {
     });
     if (hadVoiceEdit) onVoiceEditEnd();
     if (hadVoiceDelete) onVoiceDeleteEnd();
-    return validEntries;
+    return savedPersistently === true;
   }
 
   function dispose() {

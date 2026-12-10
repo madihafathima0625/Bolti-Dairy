@@ -10,6 +10,7 @@ import {
   CORRUPT_BACKUP_KEY
 } from './storage';
 import { createEntry } from './ledger';
+import * as storageModule from './storage';
 
 describe('Bolti Diary - Storage Module', () => {
   beforeEach(() => {
@@ -108,6 +109,50 @@ describe('Bolti Diary - Storage Module', () => {
     expect(loaded).toHaveLength(2);
     expect(loaded[0].id).toBe(valid1.id);
     expect(loaded[1].id).toBe(valid2.id);
+  });
+
+  it('reports corrupt and dropped-entry status while preserving raw payload copies', () => {
+    const invalidPayload = JSON.stringify([
+      createEntry({ type: 'work', amount: 400, date: '2026-11-20' }).entry,
+      { id: 'invalid', type: 'work', amount: -1, date: '2026-11-20' },
+    ]);
+    localStorage.setItem(STORAGE_KEY, invalidPayload);
+
+    expect(loadEntries()).toHaveLength(1);
+    expect(storageModule.getStorageStatus()).toMatchObject({
+      corrupt: false,
+      droppedInvalidCount: 1,
+      corruptCopySaved: true,
+    });
+
+    const copyKeys = Object.keys(localStorage)
+      .filter((key) => key.startsWith('bolti-diary:v1:corrupt:'));
+    expect(copyKeys).toHaveLength(1);
+    expect(localStorage.getItem(copyKeys[0])).toBe(invalidPayload);
+
+    localStorage.setItem(STORAGE_KEY, '{broken');
+    expect(loadEntries()).toEqual([]);
+    expect(storageModule.getStorageStatus()).toMatchObject({
+      corrupt: true,
+      droppedInvalidCount: 0,
+      corruptCopySaved: true,
+    });
+  });
+
+  it('keeps only the three newest timestamped corrupt copies', () => {
+    for (let index = 0; index < 4; index += 1) {
+      localStorage.setItem(STORAGE_KEY, `broken-${index}`);
+      loadEntries();
+    }
+
+    const copyKeys = Object.keys(localStorage)
+      .filter((key) => key.startsWith('bolti-diary:v1:corrupt:'));
+    expect(copyKeys).toHaveLength(3);
+    expect(copyKeys.map((key) => localStorage.getItem(key))).toEqual([
+      'broken-1',
+      'broken-2',
+      'broken-3',
+    ]);
   });
 
   it('falls back to in-memory store when localStorage throws (e.g. QuotaExceeded or disabled)', () => {

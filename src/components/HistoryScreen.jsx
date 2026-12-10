@@ -317,10 +317,12 @@ export const HistoryScreen = ({
 
   const handleConfirmImport = () => {
     if (!pendingImport) return;
-    onImportEntries(pendingImport);
-    setImportSuccess(
-      t('history_import_success', { count: pendingImport.length })
-    );
+    const saved = onImportEntries(pendingImport);
+    if (saved === true) {
+      setImportSuccess(t('history_import_success', { count: pendingImport.length }));
+    } else {
+      setImportError(t('history_import_not_saved'));
+    }
     setPendingImport(null);
   };
 

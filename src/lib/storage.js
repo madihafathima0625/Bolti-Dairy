@@ -13,16 +13,77 @@ import { validateEntry } from './ledger';
 import { buildBackup, parseBackup } from './backup';
 
 export const STORAGE_KEY = 'bolti-diary:v1';
-export const CORRUPT_BACKUP_KEY = 'bolti-diary:v1:corrupt';
+const LEGACY_CORRUPT_BACKUP_KEY = 'bolti-diary:v1:corrupt';
+export const CORRUPT_BACKUP_PREFIX = `${LEGACY_CORRUPT_BACKUP_KEY}:`;
+export const CORRUPT_BACKUP_KEY = `${CORRUPT_BACKUP_PREFIX}${Date.now()}`;
+const MAX_CORRUPT_COPIES = 3;
 
 // In-memory fallback if localStorage is disabled, throws, or is unavailable
 let memoryStore = null;
+let lastLoadStatus = {
+  corrupt: false,
+  droppedInvalidCount: 0,
+  corruptCopySaved: null,
+};
+
+function listCorruptCopyKeys(storage) {
+  const keys = [];
+  for (let index = 0; index < storage.length; index += 1) {
+    const key = storage.key(index);
+    if (
+      key === LEGACY_CORRUPT_BACKUP_KEY ||
+      (typeof key === 'string' && key.startsWith(CORRUPT_BACKUP_PREFIX))
+    ) {
+      keys.push(key);
+    }
+  }
+  return keys;
+}
+
+function corruptCopyTimestamp(key) {
+  if (key === LEGACY_CORRUPT_BACKUP_KEY) return Number.NEGATIVE_INFINITY;
+  const timestamp = Number(key.slice(CORRUPT_BACKUP_PREFIX.length).split('-')[0]);
+  return Number.isFinite(timestamp) ? timestamp : 0;
+}
+
+function nextCorruptCopyKey(storage) {
+  if (storage.getItem(CORRUPT_BACKUP_KEY) === null) return CORRUPT_BACKUP_KEY;
+
+  const timestamp = Date.now();
+  let suffix = 0;
+  let key = `${CORRUPT_BACKUP_PREFIX}${timestamp}`;
+  while (storage.getItem(key) !== null) {
+    suffix += 1;
+    key = `${CORRUPT_BACKUP_PREFIX}${timestamp}-${suffix}`;
+  }
+  return key;
+}
+
+function saveCorruptCopy(rawValue) {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return false;
+    const storage = window.localStorage;
+    storage.setItem(nextCorruptCopyKey(storage), rawValue);
+    const copies = listCorruptCopyKeys(storage)
+      .sort((left, right) => corruptCopyTimestamp(left) - corruptCopyTimestamp(right));
+    while (copies.length > MAX_CORRUPT_COPIES) {
+      storage.removeItem(copies.shift());
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Resets the in-memory fallback store (useful for testing).
  */
 export function clearMemoryStore() {
   memoryStore = null;
+}
+
+export function getStorageStatus() {
+  return { ...lastLoadStatus };
 }
 
 /**
@@ -54,6 +115,11 @@ export function isPersistent() {
  * @returns {Array<object>}
  */
 export function loadEntries() {
+  lastLoadStatus = {
+    corrupt: false,
+    droppedInvalidCount: 0,
+    corruptCopySaved: null,
+  };
   const canUseLocalStorage = isPersistent();
 
   if (canUseLocalStorage) {
@@ -68,30 +134,44 @@ export function loadEntries() {
       try {
         parsed = JSON.parse(rawValue);
       } catch {
-        // Corrupt JSON: back up raw value and return empty array
-        try {
-          window.localStorage.setItem(CORRUPT_BACKUP_KEY, rawValue);
-        } catch {}
+        lastLoadStatus = {
+          corrupt: true,
+          droppedInvalidCount: 0,
+          corruptCopySaved: saveCorruptCopy(rawValue),
+        };
         memoryStore = [];
         return [];
       }
 
       // Root must be an array
       if (!Array.isArray(parsed)) {
-        try {
-          window.localStorage.setItem(CORRUPT_BACKUP_KEY, rawValue);
-        } catch {}
+        lastLoadStatus = {
+          corrupt: true,
+          droppedInvalidCount: 0,
+          corruptCopySaved: saveCorruptCopy(rawValue),
+        };
         memoryStore = [];
         return [];
       }
 
       // Validate each item; drop invalid ones
       const validEntries = [];
+      let droppedInvalidCount = 0;
       for (const item of parsed) {
         const result = validateEntry(item);
         if (result.ok) {
           validEntries.push(result.entry);
+        } else {
+          droppedInvalidCount += 1;
         }
+      }
+
+      if (droppedInvalidCount > 0) {
+        lastLoadStatus = {
+          corrupt: false,
+          droppedInvalidCount,
+          corruptCopySaved: saveCorruptCopy(rawValue),
+        };
       }
 
       // Sync memory store

@@ -225,7 +225,12 @@ const hi = {
   error_save_failed: 'दर्ज नहीं हुआ: {reason}',
   save_failed_persistence_warning: 'सेव नहीं हो पाया। कृपया बैकअप डाउनलोड करें।',
   notice_no_hindi_voice: 'आवाज़ वाला जवाब नहीं मिलेगा — हिंदी आवाज़ इस डिवाइस में नहीं है। लेकिन सब कुछ दिखेगा।',
-  notice_not_persistent: 'ध्यान दें: रिकॉर्ड इस डिवाइस पर सेव नहीं हो सकते।',
+  notice_not_persistent: 'रिकॉर्ड इस फोन में सेव नहीं हो रहे। ऐप बंद करने पर मिट सकते हैं।',
+  notice_local_only_backup: 'हिसाब सिर्फ़ इस फोन में रहता है। बैकअप रखें।',
+  notice_storage_corrupt: 'डेटा नहीं खुला। पुरानी फ़ाइल अलग रखी है।',
+  notice_storage_corrupt_copy_failed: 'डेटा नहीं खुला। पुरानी फ़ाइल सुरक्षित नहीं हो पाई।',
+  notice_storage_dropped: '{count} रिकॉर्ड नहीं खुले। पुरानी फ़ाइल अलग रखी है।',
+  notice_storage_dropped_copy_failed: '{count} रिकॉर्ड नहीं खुले। पुरानी फ़ाइल सुरक्षित नहीं हो पाई।',
 
   /* ── Entry type labels ───────────────────────────────────────── */
   type_work: 'मजदूरी',
@@ -298,6 +303,7 @@ const hi = {
   history_import_confirm_yes: 'हाँ, वापस लाएँ',
   history_import_confirm_no: 'रद्द करें',
   history_import_success: '{count} प्रविष्टियाँ सफलतापूर्वक वापस आ गईं।',
+  history_import_not_saved: 'हिसाब वापस आया, पर फोन में सेव नहीं हुआ।',
   history_import_error: 'फ़ाइल सही नहीं है। दूसरी कॉपी चुनें।',
   history_restore_backup_required: 'बदलने से पहले मौजूदा हिसाब का बैकअप डाउनलोड करना ज़रूरी है।',
   history_filter_title: 'इतिहास छाँटें',

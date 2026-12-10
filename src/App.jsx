@@ -112,6 +112,7 @@ export const App = () => {
     speakingText,
     speechSupported,
     persistent,
+    storageStatus,
     noHindiVoice,
     showTypedFallback,
     interimText,
@@ -222,6 +223,26 @@ export const App = () => {
           <span>{t('notice_not_persistent')}</span>
         </div>
       )}
+
+      {storageStatus?.corrupt || storageStatus?.droppedInvalidCount > 0 ? (
+        <div className="notice-banner notice-amber no-print" role="alert" data-testid="storage-data-warning">
+          <span>
+            {storageStatus.corrupt
+              ? t(storageStatus.corruptCopySaved
+                ? 'notice_storage_corrupt'
+                : 'notice_storage_corrupt_copy_failed')
+              : t(storageStatus.corruptCopySaved
+                ? 'notice_storage_dropped'
+                : 'notice_storage_dropped_copy_failed', {
+                count: storageStatus.droppedInvalidCount,
+              })}
+          </span>
+        </div>
+      ) : null}
+
+      <p className="privacy-footer" data-testid="local-only-notice">
+        {t('notice_local_only_backup')}
+      </p>
 
       {noHindiVoice && (
         <div className="notice-banner notice-amber no-print" role="status">

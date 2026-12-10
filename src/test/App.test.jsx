@@ -25,6 +25,45 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     expect(screen.getByText('हिंदी')).toBeInTheDocument();
   });
 
+  it('always shows the local-only backup notice', () => {
+    render(<App />);
+
+    expect(screen.getByTestId('local-only-notice')).toHaveTextContent(
+      'हिसाब सिर्फ़ इस फोन में रहता है। बैकअप रखें।'
+    );
+  });
+
+  it('warns when corrupt or invalid stored entries are encountered', () => {
+    window.localStorage.setItem('bolti-diary:v1', 'not-json');
+    const { unmount } = render(<App />);
+    expect(screen.getByTestId('storage-data-warning')).toHaveTextContent(
+      'डेटा नहीं खुला। पुरानी फ़ाइल अलग रखी है।'
+    );
+
+    unmount();
+    window.localStorage.clear();
+    clearMemoryStore();
+    window.localStorage.setItem('bolti-diary:v1', JSON.stringify([
+      { id: 'invalid', type: 'work', amount: -1, date: '2026-11-20' },
+    ]));
+    render(<App />);
+    expect(screen.getByTestId('storage-data-warning')).toHaveTextContent(
+      '1 रिकॉर्ड नहीं खुले। पुरानी फ़ाइल अलग रखी है।'
+    );
+  });
+
+  it('shows the storage warning when browser storage is blocked', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+
+    render(<App />);
+
+    expect(screen.getByText(
+      'रिकॉर्ड इस फोन में सेव नहीं हो रहे। ऐप बंद करने पर मिट सकते हैं।'
+    )).toBeInTheDocument();
+  });
+
   it('renders the shared floating microphone and collapsible examples', () => {
     render(<App />);
     expect(screen.getByTestId('global-mic-button')).toBeInTheDocument();
