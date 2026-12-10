@@ -56,7 +56,12 @@ describe('Bolti Diary - Storage Module', () => {
     delete oldEntry.rate;
 
     const exported = exportJson([agreed, oldEntry]);
-    expect(Array.isArray(JSON.parse(exported))).toBe(true);
+    expect(JSON.parse(exported)).toMatchObject({
+      app: 'bolti-diary',
+      formatVersion: 1,
+      entryCount: 2,
+      entries: [agreed, oldEntry],
+    });
     const imported = importJson(exported);
     expect(imported.ok).toBe(true);
     expect(imported.entries).toEqual([agreed, oldEntry]);
@@ -154,11 +159,34 @@ describe('Bolti Diary - Storage Module', () => {
     const jsonStr = exportJson(list);
     expect(typeof jsonStr).toBe('string');
 
+    const backup = JSON.parse(jsonStr);
+    expect(backup).toMatchObject({
+      app: 'bolti-diary',
+      formatVersion: 1,
+      entryCount: 2,
+      entries: list,
+    });
     const imported = importJson(jsonStr);
     expect(imported.ok).toBe(true);
     expect(imported.entries).toHaveLength(2);
     expect(imported.entries[0].id).toBe(entry1.id);
     expect(imported.entries[1].id).toBe(entry2.id);
+  });
+
+  it('imports legacy plain-array backups without changing their entries', () => {
+    const entries = [
+      createEntry({
+        id: 'legacy-work',
+        type: 'work',
+        amount: 500,
+        date: '2026-11-20',
+      }).entry,
+    ];
+
+    expect(importJson(JSON.stringify(entries))).toEqual({
+      ok: true,
+      entries,
+    });
   });
 
   it('rejects malformed text or invalid entries on importJson', () => {

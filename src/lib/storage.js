@@ -10,6 +10,7 @@
  */
 
 import { validateEntry } from './ledger';
+import { buildBackup, parseBackup } from './backup';
 
 export const STORAGE_KEY = 'bolti-diary:v1';
 export const CORRUPT_BACKUP_KEY = 'bolti-diary:v1:corrupt';
@@ -138,9 +139,8 @@ export function saveEntries(entries) {
  * @param {Array<object>} entries
  * @returns {string}
  */
-export function exportJson(entries) {
-  const list = Array.isArray(entries) ? entries : [];
-  return JSON.stringify(list, null, 2);
+export function exportJson(entries, now = new Date()) {
+  return JSON.stringify(buildBackup(entries, now), null, 2);
 }
 
 /**
@@ -157,36 +157,22 @@ export function importJson(text) {
     return { ok: false, error: 'बैकअप फ़ाइल बहुत बड़ी है। 10 लाख अक्षरों से छोटी फ़ाइल चुनें।' };
   }
 
-  let parsed;
-  try {
-    parsed = JSON.parse(text);
-  } catch (err) {
-    return { ok: false, error: `Invalid JSON syntax: ${err.message}` };
-  }
-
-  if (!Array.isArray(parsed)) {
-    return { ok: false, error: 'Import data must be a JSON array of diary entries.' };
-  }
-  if (parsed.length > 5000) {
+  const parsed = parseBackup(text);
+  if (parsed.meta.entryCount > 5000) {
     return { ok: false, error: 'बैकअप में 5000 से ज़्यादा प्रविष्टियाँ नहीं हो सकतीं।' };
   }
-
-  const validEntries = [];
-  const seenIds = new Set();
-  for (let i = 0; i < parsed.length; i++) {
-    const check = validateEntry(parsed[i]);
-    if (!check.ok) {
-      return {
-        ok: false,
-        error: `Invalid entry at index ${i}: ${check.error}`
-      };
-    }
-    if (seenIds.has(check.entry.id)) {
-      return { ok: false, error: 'बैकअप में एक ही प्रविष्टि की पहचान दो बार है।' };
-    }
-    seenIds.add(check.entry.id);
-    validEntries.push(check.entry);
+  if (parsed.invalid.length > 0) {
+    const invalid = parsed.invalid[0];
+    return {
+      ok: false,
+      error: invalid.index >= 0
+        ? `Invalid entry at index ${invalid.index}: ${invalid.reason}`
+        : invalid.reason,
+    };
+  }
+  if (parsed.duplicateIdsInFile.length > 0) {
+    return { ok: false, error: 'बैकअप में एक ही प्रविष्टि की पहचान दो बार है।' };
   }
 
-  return { ok: true, entries: validEntries };
+  return { ok: true, entries: parsed.valid };
 }
