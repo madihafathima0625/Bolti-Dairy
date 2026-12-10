@@ -151,6 +151,102 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     expect(screen.getByText(/अभी कोई प्रविष्टि नहीं है/i)).toBeInTheDocument();
   });
 
+  it('shows correct Home totals for a seeded diary', () => {
+    saveEntries([
+      {
+        id: 'm1a-seeded-work',
+        type: 'work',
+        amount: 500,
+        date: '2026-11-28',
+        createdAt: '2026-11-28T10:00:00.000Z',
+      },
+      {
+        id: 'm1a-seeded-payment',
+        type: 'payment',
+        amount: 200,
+        date: '2026-11-28',
+        createdAt: '2026-11-28T11:00:00.000Z',
+      },
+      {
+        id: 'm1a-seeded-advance',
+        type: 'advance',
+        amount: 50,
+        date: '2026-11-28',
+        createdAt: '2026-11-28T12:00:00.000Z',
+      },
+    ]);
+
+    render(<App />);
+
+    expect(screen.getByTestId('tile-earned')).toHaveTextContent('₹500');
+    expect(screen.getByTestId('tile-received')).toHaveTextContent('₹250');
+    expect(screen.getByTestId('tile-pending-amount')).toHaveTextContent('₹250');
+  });
+
+  it('recalculates and persists agreed days and rate after a manual edit', () => {
+    saveEntries([
+      {
+        id: 'm1a-agreed-edit',
+        type: 'work',
+        amount: 3000,
+        days: 6,
+        rate: 500,
+        date: '2026-11-28',
+        createdAt: '2026-11-28T10:00:00.000Z',
+      },
+    ]);
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'काम का इतिहास' }));
+    fireEvent.click(screen.getByRole('button', { name: 'बदलें' }));
+    fireEvent.change(screen.getByLabelText(/रोज़ की दर/i), {
+      target: { value: '600' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'सेव करें' }));
+
+    expect(loadEntries()[0]).toMatchObject({
+      amount: 3600,
+      days: 6,
+      rate: 600,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'होम स्क्रीन' }));
+    expect(screen.getByTestId('tile-earned')).toHaveTextContent('₹3,600');
+    expect(screen.getByTestId('tile-received')).toHaveTextContent('₹0');
+    expect(screen.getByTestId('tile-pending-amount')).toHaveTextContent('₹3,600');
+  });
+
+  it('clears agreed days and rate when only the amount is edited', () => {
+    saveEntries([
+      {
+        id: 'm1a-amount-only-edit',
+        type: 'work',
+        amount: 3000,
+        days: 6,
+        rate: 500,
+        date: '2026-11-28',
+        createdAt: '2026-11-28T10:00:00.000Z',
+      },
+    ]);
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'काम का इतिहास' }));
+    fireEvent.click(screen.getByRole('button', { name: 'बदलें' }));
+    fireEvent.change(screen.getByLabelText(/राशि/i), {
+      target: { value: '2700' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'सेव करें' }));
+
+    const saved = loadEntries()[0];
+    expect(saved.amount).toBe(2700);
+    expect(saved).not.toHaveProperty('days');
+    expect(saved).not.toHaveProperty('rate');
+
+    fireEvent.click(screen.getByRole('button', { name: 'होम स्क्रीन' }));
+    expect(screen.getByTestId('tile-earned')).toHaveTextContent('₹2,700');
+    expect(screen.getByTestId('tile-pending-amount')).toHaveTextContent('₹2,700');
+  });
+
   it('shows and remembers the first-mic privacy notice', () => {
     render(<App />);
     expect(screen.getByTestId('privacy-notice')).toBeInTheDocument();

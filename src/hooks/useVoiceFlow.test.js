@@ -1662,6 +1662,28 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     expect(loadEntries().map((e) => e.amount)).toEqual([1200, 100]);
   });
 
+  it('updates ledger totals immediately after replacing entries', () => {
+    const { ctrl } = setupPartner({ autoListen: false });
+    const restoredEntries = [
+      makeHistoryEntry({ id: 'm1a-restored-work', amount: 1200 }),
+      makeHistoryEntry({
+        id: 'm1a-restored-payment',
+        type: 'payment',
+        amount: 200,
+      }),
+    ];
+
+    ctrl.replaceEntries(restoredEntries);
+
+    expect(totalEarned(ctrl.getState().entries)).toBe(1200);
+    expect(totalReceived(ctrl.getState().entries)).toBe(200);
+    expect(pending(ctrl.getState().entries)).toBe(1000);
+    expect(loadEntries().map((entry) => entry.id)).toEqual([
+      'm1a-restored-work',
+      'm1a-restored-payment',
+    ]);
+  });
+
   it('persists partner voice delete and edit directly to storage and validates changes', async () => {
     const { ctrl, speechIn } = setupPartner();
     await ctrl.handleMicTap();

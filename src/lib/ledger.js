@@ -236,7 +236,14 @@ export function updateEntry(entries = [], id, changes = {}) {
       Number.isSafeInteger(item.days) &&
       Number.isSafeInteger(item.rate);
 
-    if (hasPair && Object.prototype.hasOwnProperty.call(changes, 'amount')) {
+    const hasAgreedDetailsChange =
+      Object.prototype.hasOwnProperty.call(changes, 'days') ||
+      Object.prototype.hasOwnProperty.call(changes, 'rate');
+    if (
+      hasPair &&
+      Object.prototype.hasOwnProperty.call(changes, 'amount') &&
+      !hasAgreedDetailsChange
+    ) {
       // A manually overridden amount ends the agreed-days/rate record.
       delete normalizedChanges.days;
       delete normalizedChanges.rate;
