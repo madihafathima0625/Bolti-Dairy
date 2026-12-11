@@ -612,6 +612,42 @@ describe('Bolti Diary - Hindi Utterance Parser Module', () => {
 
   describe('Milestone 3: dates-vs-amount', () => {
     it.each([
+      ['आज की तारीख क्या है', 'unknown', FIXED_TODAY],
+      ['शर्मा जी से कितना बाकी', 'query_pending', FIXED_TODAY],
+      ['15 तारीख को शर्मा जी से कितना मिला', 'query_received', '2026-11-15'],
+    ])('does not turn "%s" into a missing-date clarification', (text, expectedIntent, expectedDate) => {
+      const res = parseUtterance(text, { today: FIXED_TODAY });
+      expect(res.intent).toBe(expectedIntent);
+      expect(res.date).toBe(expectedDate);
+      expect(res.needsClarification).not.toBe('date_missing');
+    });
+
+    it.each([
+      ['पंद्रह तारीख को 500 मिले', '2026-11-15'],
+      ['पन्द्रह तारीख को 500 मिले', '2026-11-15'],
+      ['15वीं तारीख को 500 मिले', '2026-11-15'],
+      ['15th को 500 मिले', '2026-11-15'],
+      ['15 तारीख को 500 मिले', '2026-11-15'],
+    ])('resolves ordinal date "%s" to %s', (text, expectedDate) => {
+      const res = parseUtterance(text, { today: FIXED_TODAY });
+      expect(res.intent).toBe('payment');
+      expect(res.amount).toBe(500);
+      expect(res.date).toBe(expectedDate);
+      expect(res.needsClarification).toBe(false);
+    });
+
+    it.each([
+      'उस तारीख को 500 मिले',
+      'बत्तीस तारीख को 500 मिले',
+    ])('asks for a date when "%s" has no valid day number', (text) => {
+      const res = parseUtterance(text, { today: FIXED_TODAY });
+      expect(res.intent).toBe('payment');
+      expect(res.amount).toBeNull();
+      expect(res.date).toBeNull();
+      expect(res.needsClarification).toBe('date_missing');
+    });
+
+    it.each([
       ['15 तारीख को 500 रुपये मिले', 'payment', 500, '2026-11-15'],
       ['kal 500 mile', 'payment', 500, '2026-11-27'],
     ])('does not treat calendar date numbers as money in "%s"', (text, expectedIntent, expectedAmount, expectedDate) => {

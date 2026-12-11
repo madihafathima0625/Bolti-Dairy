@@ -854,10 +854,18 @@ export function parseUtterance(text, options = {}) {
       }
       date = shiftDateStr(baseToday, -daysCount);
     } else {
-      // Check "N तारीख" / "N tarikh" / "N tareekh"
-      const tarikhMatch = /(?:^|\s)(\d+)\s*(?:तारीख|tarikh|tareekh)(?=\s|$)/i.exec(norm);
-      if (tarikhMatch) {
-        const resolved = resolveDayOfMonth(parseInt(tarikhMatch[1], 10), baseToday);
+      // Resolve an explicit ordinal day or ask when a date was mentioned without a day.
+      const tarikhMatch =
+        /(?:^|\s)(\d+|[\u0900-\u097F]+?)(?:वीं)?\s*(?:तारीख|tarikh|tareekh)(?=\s|$)/i.exec(norm);
+      const englishOrdinalMatch =
+        /(?:^|\s)(\d+)(?:st|nd|rd|th)(?=\s|$)/i.exec(norm);
+      const hasDateCue = /(?:तारीख|tarikh|tareekh)/i.test(norm);
+      if (tarikhMatch || englishOrdinalMatch || hasDateCue) {
+        const dayToken = tarikhMatch?.[1] ?? englishOrdinalMatch?.[1];
+        const day = /^\d+$/.test(dayToken || '')
+          ? Number(dayToken)
+          : getWordValue(dayToken);
+        const resolved = resolveDayOfMonth(day, baseToday);
         if (resolved) {
           date = resolved;
         } else {
