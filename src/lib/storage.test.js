@@ -234,6 +234,56 @@ describe('Bolti Diary - Storage Module', () => {
     });
   });
 
+  it('accepts a backup exported in the old main build plain-array JSON format', () => {
+    const oldBuildEntries = [
+      {
+        id: 'ent_m1a_1',
+        type: 'work',
+        amount: 3000,
+        days: 6,
+        rate: 500,
+        date: '2026-11-20',
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: '2026-11-20T10:00:00.000Z',
+      },
+      {
+        id: 'ent_m1a_2',
+        type: 'work',
+        amount: 450,
+        hours: 8,
+        date: '2026-11-21',
+        site: 'Verma ji',
+        note: 'ओवरटाइम',
+        createdAt: '2026-11-21T10:00:00.000Z',
+      },
+      {
+        id: 'ent_m1a_3',
+        type: 'payment',
+        amount: 1000,
+        date: '2026-11-22',
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: '2026-11-22T10:00:00.000Z',
+      },
+      {
+        id: 'ent_m1a_4',
+        type: 'advance',
+        amount: 500,
+        date: '2026-11-23',
+        site: '',
+        note: '',
+        createdAt: '2026-11-23T10:00:00.000Z',
+      },
+    ];
+    // Old main build exportJson(entries) returned JSON.stringify(list, null, 2)
+    const oldMainExport = JSON.stringify(oldBuildEntries, null, 2);
+
+    const imported = importJson(oldMainExport);
+    expect(imported.ok).toBe(true);
+    expect(imported.entries).toEqual(oldBuildEntries);
+  });
+
   it('rejects malformed text or invalid entries on importJson', () => {
     // Non-string
     expect(importJson(123).ok).toBe(false);

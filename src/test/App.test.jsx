@@ -852,4 +852,90 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
       delete window.SpeechRecognition;
     }
   });
+
+  it('shows restore success and no warning when localStorage works', async () => {
+    const restoredEntries = [
+      {
+        id: 'restore-ok-1',
+        type: 'work',
+        amount: 900,
+        date: '2026-11-26',
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: '2026-11-26T10:00:00.000Z',
+      },
+    ];
+    if (!globalThis.URL.createObjectURL) {
+      globalThis.URL.createObjectURL = vi.fn(() => 'blob:test');
+      globalThis.URL.revokeObjectURL = vi.fn();
+    }
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'काम का इतिहास' }));
+
+    const backupFile = new File([exportJson(restoredEntries)], 'backup.json', {
+      type: 'application/json',
+    });
+    fireEvent.change(screen.getByTestId('backup-file-input'), {
+      target: { files: [backupFile] },
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('import-confirm-dialog')).toBeInTheDocument()
+    );
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'बैकअप डाउनलोड करें' }).at(-1)
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'हाँ, वापस लाएँ' }));
+
+    expect(screen.getByTestId('import-success')).toHaveTextContent(
+      '1 प्रविष्टियाँ सफलतापूर्वक वापस आ गईं।'
+    );
+    expect(screen.queryByTestId('import-error')).not.toBeInTheDocument();
+    expect(loadEntries()).toEqual(restoredEntries);
+  });
+
+  it('shows the not-saved warning when localStorage fails during restore', async () => {
+    const restoredEntries = [
+      {
+        id: 'restore-fail-1',
+        type: 'work',
+        amount: 900,
+        date: '2026-11-26',
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: '2026-11-26T10:00:00.000Z',
+      },
+    ];
+    if (!globalThis.URL.createObjectURL) {
+      globalThis.URL.createObjectURL = vi.fn(() => 'blob:test');
+      globalThis.URL.revokeObjectURL = vi.fn();
+    }
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'काम का इतिहास' }));
+
+    const backupFile = new File([exportJson(restoredEntries)], 'backup.json', {
+      type: 'application/json',
+    });
+    fireEvent.change(screen.getByTestId('backup-file-input'), {
+      target: { files: [backupFile] },
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('import-confirm-dialog')).toBeInTheDocument()
+    );
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'बैकअप डाउनलोड करें' }).at(-1)
+    );
+
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'हाँ, वापस लाएँ' }));
+
+    expect(screen.queryByTestId('import-success')).not.toBeInTheDocument();
+    expect(screen.getByTestId('import-error')).toHaveTextContent(
+      'हिसाब वापस आया, पर फोन में सेव नहीं हुआ।'
+    );
+  });
 });

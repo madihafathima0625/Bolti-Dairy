@@ -148,7 +148,7 @@ export const App = () => {
   };
 
   const handleImportEntries = (importedList) => {
-    replaceEntries(importedList);
+    return replaceEntries(importedList);
   };
 
   const handleTabChange = (nextTab) => {
