@@ -28,6 +28,7 @@ function makeMockSpeechInput({ supported = true } = {}) {
     triggerInterim: (text) => handlers.onInterim?.(text),
     triggerFinal: (text, alternatives) => handlers.onFinal?.(text, alternatives),
     triggerError: (code) => handlers.onError?.(code),
+    triggerEnd: () => handlers.onEnd?.(),
   };
 }
 
@@ -82,6 +83,7 @@ describe('useVoiceFlow / createVoiceFlowController', () => {
       storage: { loadEntries, saveEntries, isPersistent },
       getToday: () => '2026-11-28',
       autoListen: false,
+      echoDelayMs: opts.echoDelayMs ?? 400,
     });
     createdControllers.push(ctrl);
     return { ctrl, speechIn, speechOut };
@@ -289,6 +291,47 @@ describe('useVoiceFlow / createVoiceFlowController', () => {
     expect(st.flowState).toBe('error');
     expect(st.errorCode).toBe('mic_denied');
     expect(st.showTypedFallback).toBe(true);
+  });
+
+  it.each(['mic_denied', 'network', 'no_mic', 'unsupported', 'unknown'])(
+    'does not restart recognition after fatal "%s" error and recognizer end',
+    async (code) => {
+      vi.useFakeTimers();
+      try {
+        const { ctrl, speechIn } = setup({ echoDelayMs: 0 });
+        await ctrl.handleMicTap();
+        expect(speechIn.start).toHaveBeenCalledTimes(1);
+
+        await speechIn.triggerError(code);
+        speechIn.triggerEnd();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(speechIn.start).toHaveBeenCalledTimes(1);
+        expect(ctrl.getState()).toMatchObject({
+          flowState: 'error',
+          errorCode: code,
+          sessionActive: false,
+          showTypedFallback: true,
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('still retries recognition after a no_speech error', async () => {
+    vi.useFakeTimers();
+    try {
+      const { ctrl, speechIn } = setup({ echoDelayMs: 0 });
+      await ctrl.handleMicTap();
+
+      await speechIn.triggerError('no_speech');
+
+      expect(speechIn.start).toHaveBeenCalledTimes(2);
+      expect(ctrl.getState().sessionActive).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('(k) saved entries survive a simulated reload via loadEntries()', async () => {

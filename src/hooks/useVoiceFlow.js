@@ -1061,6 +1061,7 @@ export function createVoiceFlowController(deps = {}) {
     });
 
     let gotFinal = false;
+    let fatalRecognitionError = false;
 
     const started = speechIn.start({
       lang: 'hi-IN',
@@ -1128,6 +1129,9 @@ export function createVoiceFlowController(deps = {}) {
           return;
         }
 
+        fatalRecognitionError = true;
+        clearRestartTimer();
+        clearSessionSilenceTimer();
         const keyMap = {
           mic_denied: 'error_mic_denied',
           no_mic: 'error_no_mic',
@@ -1143,11 +1147,12 @@ export function createVoiceFlowController(deps = {}) {
           showTypedFallback: true,
           interimText: '',
           silenceRetries: 0,
+          sessionActive: false,
         });
       },
       onEnd: () => {
         if (myEpoch !== epoch) return;
-        if (state.sessionActive && !gotFinal && !state.isSpeaking) {
+        if (!fatalRecognitionError && state.sessionActive && !gotFinal && !state.isSpeaking) {
           clearRestartTimer();
           restartTimer = setTimeout(() => {
             restartTimer = null;
