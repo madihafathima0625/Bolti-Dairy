@@ -5,13 +5,14 @@
  * async voiceschanged handling, and graceful fallback when no Hindi voice exists.
  */
 
-const MIN_CHUNK_TIMEOUT_MS = 6000;
+const MIN_CHUNK_TIMEOUT_MS = 15000;
 const MAX_SPEECH_CHUNK_LENGTH = 150;
 const VOICES_CHANGED_TIMEOUT_MS = 300;
 const CANCELLED_RESULT = { spoken: false, reason: 'cancelled' };
 
 let speechGeneration = 0;
 let activeSpeechFinish = null;
+let activeUtterance = null;
 
 function getSynthesis() {
   if (typeof window === 'undefined' || !window.speechSynthesis) {
@@ -117,7 +118,7 @@ function splitSpeechText(text) {
 }
 
 function chunkTimeout(chunk) {
-  return Math.max(MIN_CHUNK_TIMEOUT_MS, chunk.length * 150);
+  return Math.max(MIN_CHUNK_TIMEOUT_MS, chunk.length * 400);
 }
 
 function invalidateSpeech() {
@@ -132,13 +133,21 @@ function invalidateSpeech() {
       synth.cancel();
     } catch {
       // Ignore synthesis cancel errors
+    } finally {
+      activeUtterance = null;
     }
+  } else {
+    activeUtterance = null;
   }
   return speechGeneration;
 }
 
 export function cancel() {
   invalidateSpeech();
+}
+
+export function getActiveUtterance() {
+  return activeUtterance;
 }
 
 /**
@@ -205,9 +214,11 @@ export async function speak(text, { lang = 'hi-IN' } = {}) {
       }
 
       let chunkSettled = false;
+      let utterance = null;
       const finishChunk = (result = {}) => {
         if (chunkSettled || settled) return;
         chunkSettled = true;
+        if (activeUtterance === utterance) activeUtterance = null;
         if (timer !== null) {
           clearTimeout(timer);
           timer = null;
@@ -223,20 +234,20 @@ export async function speak(text, { lang = 'hi-IN' } = {}) {
         speakChunk(index + 1, didTimeout || Boolean(result.timeout));
       };
 
-      timer = setTimeout(() => {
+      const handleWatchdog = () => {
         if (generation !== speechGeneration || settled || chunkSettled) return;
-        chunkSettled = true;
         timer = null;
-        try {
-          synth.cancel();
-        } catch {
-          // Ignore synthesis cancel errors
+        if (synth.speaking) {
+          timer = setTimeout(handleWatchdog, chunkTimeout(chunks[index]));
+          return;
         }
-        speakChunk(index + 1, true);
-      }, chunkTimeout(chunks[index]));
+        finishChunk({ timeout: true });
+      };
+      timer = setTimeout(handleWatchdog, chunkTimeout(chunks[index]));
 
       try {
-        const utterance = new window.SpeechSynthesisUtterance(chunks[index]);
+        utterance = new window.SpeechSynthesisUtterance(chunks[index]);
+        activeUtterance = utterance;
         utterance.lang = lang;
         utterance.voice = voice;
         utterance.onend = () => finishChunk();

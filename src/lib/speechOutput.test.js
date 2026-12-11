@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { isSupported, speak, cancel, hasVoice } from './speechOutput';
+import {
+  cancel,
+  getActiveUtterance,
+  hasVoice,
+  isSupported,
+  speak,
+} from './speechOutput';
 
 describe('speechOutput', () => {
   const originalSynth = window.speechSynthesis;
@@ -131,24 +137,83 @@ describe('speechOutput', () => {
     spokenUtterance.onerror();
     const res = await promise;
     expect(res).toEqual({ spoken: false, reason: 'error' });
+    expect(getActiveUtterance()).toBeNull();
   });
 
-  it('resolves via safety timeout if speechSynthesis never fires onend', async () => {
+  it('advances after a safety timeout without cancelling when synthesis is no longer speaking', async () => {
+    const utterances = [];
     const cancelSpy = vi.fn();
     Object.defineProperty(window, 'speechSynthesis', {
       value: {
         getVoices: () => [{ lang: 'hi-IN', name: 'Hindi' }],
-        speak: vi.fn(),
+        speaking: false,
+        speak: vi.fn((utterance) => utterances.push(utterance)),
         cancel: cancelSpy,
       },
       configurable: true,
     });
 
-    const promise = speak('नमस्ते');
-    await vi.advanceTimersByTimeAsync(12000);
+    const promise = speak('पहला। दूसरा।');
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(15000);
+
+    expect(utterances).toHaveLength(2);
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    utterances[1].onend();
     const res = await promise;
     expect(res).toEqual({ spoken: true, reason: 'timeout' });
-    expect(cancelSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-arms the watchdog without cancelling while synthesis is speaking', async () => {
+    const utterances = [];
+    let speaking = true;
+    const cancelSpy = vi.fn();
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        getVoices: () => [{ lang: 'hi-IN', name: 'Hindi' }],
+        get speaking() {
+          return speaking;
+        },
+        speak: vi.fn((utterance) => utterances.push(utterance)),
+        cancel: cancelSpy,
+      },
+      configurable: true,
+    });
+
+    const promise = speak('पहला। दूसरा।');
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(15000);
+
+    expect(utterances).toHaveLength(1);
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+
+    speaking = false;
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(utterances).toHaveLength(2);
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+
+    utterances[1].onend();
+    expect(await promise).toEqual({ spoken: true, reason: 'timeout' });
+  });
+
+  it('retains the active utterance until onend, then releases it', async () => {
+    const utterances = [];
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        getVoices: () => [{ lang: 'hi-IN', name: 'Hindi' }],
+        speak: vi.fn((utterance) => utterances.push(utterance)),
+        cancel: vi.fn(),
+      },
+      configurable: true,
+    });
+
+    const promise = speak('जवाब');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(getActiveUtterance()).toBe(utterances[0]);
+    utterances[0].onend();
+    expect(getActiveUtterance()).toBeNull();
+    expect(await promise).toEqual({ spoken: true });
   });
 
   it('speaks six sentences whose total duration exceeds the old single-utterance timeout', async () => {
@@ -224,6 +289,7 @@ describe('speechOutput', () => {
 
     cancel();
     expect(await promise).toEqual({ spoken: false, reason: 'cancelled' });
+    expect(getActiveUtterance()).toBeNull();
     utterances[1].onend();
     await vi.advanceTimersByTimeAsync(0);
     expect(utterances).toHaveLength(2);

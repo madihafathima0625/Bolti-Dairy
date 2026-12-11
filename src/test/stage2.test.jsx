@@ -106,6 +106,71 @@ describe('RecentActivity', () => {
 
 // ── History Screen ───────────────────────────────────────────────
 describe('HistoryScreen', () => {
+  it('speaks totals, balance, five latest entries, then the remaining count', async () => {
+    const speakSpy = vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
+    const entries = [
+      ...Array.from({ length: 6 }, (_, index) => {
+        const day = String(15 + index).padStart(2, '0');
+        return {
+          id: `work-${day}`,
+          type: 'work',
+          amount: 500,
+          date: `2026-11-${day}`,
+          site: 'शर्मा जी',
+          note: '',
+          createdAt: `2026-11-${day}T10:00:00.000Z`,
+        };
+      }),
+      {
+        id: 'payment-21',
+        type: 'payment',
+        amount: 500,
+        date: '2026-11-21',
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: '2026-11-21T10:00:00.000Z',
+      },
+      {
+        id: 'advance-22',
+        type: 'advance',
+        amount: 250,
+        date: '2026-11-22',
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: '2026-11-22T10:00:00.000Z',
+      },
+    ];
+    render(<HistoryScreen entries={entries} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'दिखा हिसाब सुनाएँ' }));
+
+    const summary = speakSpy.mock.calls[0][0];
+    expect(summary.startsWith(
+      'कुल 8 एंट्री हैं। कुल कमाई 3000 रुपये। कुल मिले पैसे 750 रुपये।'
+    )).toBe(true);
+    expect(summary.indexOf('₹2250')).toBeLessThan(summary.indexOf('2026-11-22'));
+    expect([...summary.matchAll(/2026-11-\d{2}/g)].map(([date]) => date)).toEqual([
+      '2026-11-22',
+      '2026-11-21',
+      '2026-11-20',
+      '2026-11-19',
+      '2026-11-18',
+    ]);
+    expect(summary.endsWith('और 3 एंट्री हैं।')).toBe(true);
+  });
+
+  it('does not append a remaining-entry line when there are three entries', async () => {
+    const speakSpy = vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
+    const entries = makeEntries();
+    render(<HistoryScreen entries={entries} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'दिखा हिसाब सुनाएँ' }));
+
+    const summary = speakSpy.mock.calls[0][0];
+    expect(summary).toContain('कुल 3 एंट्री हैं।');
+    expect(summary).not.toMatch(/और \d+ एंट्री हैं/);
+  });
+
   it('shows agreed days and rate together on a work row', () => {
     const entries = [{
       id: 'agreed-row',

@@ -1,5 +1,10 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { sortedByDateDesc } from '../lib/ledger';
+import {
+  pendingStatus,
+  sortedByDateDesc,
+  totalEarned,
+  totalReceived,
+} from '../lib/ledger';
 import { filterHistoryEntries } from '../lib/history';
 import { exportJson, importJson } from '../lib/storage';
 import { formatReadableHindiDate, getLocalDateString } from '../lib/localDate';
@@ -236,15 +241,33 @@ export const HistoryScreen = ({
       await speechOutput.speak(t('history_voice_empty'), { lang: 'hi-IN' });
       return;
     }
-    const summary = filteredEntries.slice(0, 5).map((entry) => {
+    const balance = pendingStatus(filteredEntries);
+    const balanceText = balance.state === 'settled'
+      ? t('balance_settled')
+      : balance.state === 'advance_outstanding'
+        ? t('balance_advance_outstanding', { amount: balance.amount })
+        : t('balance_owed_to_worker', { amount: balance.amount });
+    const entryTexts = filteredEntries.slice(0, 5).map((entry) => {
       const type = entry.type === 'work'
         ? t('history_type_work')
         : entry.type === 'payment'
           ? t('history_type_payment')
           : t('history_type_advance');
       return `${entry.date}, ${entry.site || t('history_voice_no_site')}, ${type}, ${entry.amount} रुपये`;
-    }).join('। ');
-    await speechOutput.speak(summary, { lang: 'hi-IN' });
+    });
+    const summaryParts = [
+      t('history_voice_show_count', { count: filteredEntries.length }),
+      t('history_voice_show_earned', { amount: totalEarned(filteredEntries) }),
+      t('history_voice_show_received', { amount: totalReceived(filteredEntries) }),
+      balanceText,
+      ...entryTexts.map((text) => `${text}।`),
+    ];
+    if (filteredEntries.length > 5) {
+      summaryParts.push(t('history_voice_remaining_entries', {
+        count: filteredEntries.length - 5,
+      }));
+    }
+    await speechOutput.speak(summaryParts.join(' '), { lang: 'hi-IN' });
   };
 
   const startDeleteVoiceConfirmation = () => {

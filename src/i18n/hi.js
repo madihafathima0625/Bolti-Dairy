@@ -183,6 +183,7 @@ const hi = {
   history_voice_show_earned: 'कुल कमाई {amount} रुपये।',
   history_voice_show_received: 'कुल मिले पैसे {amount} रुपये।',
   history_voice_show_advances: 'कुल एडवांस {amount} रुपये।',
+  history_voice_remaining_entries: 'और {count} एंट्री हैं।',
   history_voice_more_offer: 'और बताऊँ?',
   history_voice_read_done: 'इतनी ही एंट्री हैं।',
   history_voice_choice: '{number} नंबर: {entry}',
