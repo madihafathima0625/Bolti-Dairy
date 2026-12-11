@@ -1796,7 +1796,8 @@ export function createVoiceFlowController(deps = {}) {
 
       if (reason === 'date_missing') {
         const dateReply = parseUtterance(text, { today: getToday() });
-        if ((dateReply.warnings || []).includes('date_defaulted_today')) {
+        if (dateReply.needsClarification === 'date_missing' ||
+            (dateReply.warnings || []).includes('date_defaulted_today')) {
           await speakAndMaybeListen(t('clarify_date_missing'), {
             listenAfter: true,
             context: 'clarify',
@@ -1809,7 +1810,10 @@ export function createVoiceFlowController(deps = {}) {
           listenContext: 'utterance',
           clarification: null,
         });
-        await handleTranscript(`${prev.transcript || ''} ${text}`.trim());
+        const baseTranscript = (prev.transcript || '')
+          .replace(/(?:^|\s)[\d\u0966-\u096F]+\s*(?:तारीख़?|tarikh|tareekh)(?=\s|$)/gi, ' ')
+          .trim();
+        await handleTranscript(`${baseTranscript} ${text}`.trim());
         return;
       } else if (reason === 'intent_ambiguous') {
         const followIntent = parseIntentFollowUp(text);
@@ -2074,6 +2078,8 @@ export function createVoiceFlowController(deps = {}) {
 
       if (reason === 'amount_missing') {
         message = t('clarify_amount_missing');
+      } else if (reason === 'date_missing') {
+        message = t('clarify_date_missing');
       } else if (reason === 'rate_missing') {
         message = t('clarify_rate_missing');
       } else if (reason === 'days_missing') {

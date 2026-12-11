@@ -612,13 +612,44 @@ describe('Bolti Diary - Hindi Utterance Parser Module', () => {
 
   describe('Milestone 3: dates-vs-amount', () => {
     it.each([
-      ['15 तारीख को 500 रुपये मिले', 'payment', 500],
-      ['kal 500 mile', 'payment', 500],
-    ])('does not treat calendar date numbers as money in "%s"', (text, expectedIntent, expectedAmount) => {
+      ['15 तारीख को 500 रुपये मिले', 'payment', 500, '2026-11-15'],
+      ['kal 500 mile', 'payment', 500, '2026-11-27'],
+    ])('does not treat calendar date numbers as money in "%s"', (text, expectedIntent, expectedAmount, expectedDate) => {
       const res = parseUtterance(text, { today: FIXED_TODAY });
       expect(res.intent).toBe(expectedIntent);
       expect(res.amount).toBe(expectedAmount);
+      expect(res.date).toBe(expectedDate);
+      expect(res.days).toBeNull();
       expect(res.needsClarification).toBe(false);
+    });
+
+    it.each([
+      ['15 तारीख को 500 मिले', FIXED_TODAY, 'payment', 500, '2026-11-15'],
+      ['28 तारीख को 500 मिले', FIXED_TODAY, 'payment', 500, '2026-11-28'],
+      ['30 तारीख को 500 मिले', FIXED_TODAY, 'payment', 500, '2026-10-30'],
+      ['15 तारीख को काम किया 500', FIXED_TODAY, 'work', 500, '2026-11-15'],
+      ['15 tarikh ko 500 mile', FIXED_TODAY, 'payment', 500, '2026-11-15'],
+      ['15 tareekh ko 500 mile', FIXED_TODAY, 'payment', 500, '2026-11-15'],
+      ['31 तारीख को 500 मिले', '2026-12-01', 'payment', 500, '2026-10-31'],
+    ])('resolves "%s" (today=%s) to %s %i on %s', (text, todayStr, expectedIntent, expectedAmount, expectedDate) => {
+      const res = parseUtterance(text, { today: todayStr });
+      expect(res.intent).toBe(expectedIntent);
+      expect(res.amount).toBe(expectedAmount);
+      expect(res.date).toBe(expectedDate);
+      expect(res.days).toBeNull();
+      expect(res.warnings).not.toContain('date_defaulted_today');
+      expect(res.needsClarification).toBe(false);
+    });
+
+    it.each([
+      ['0 तारीख को 500 मिले', FIXED_TODAY],
+      ['32 तारीख को 500 मिले', FIXED_TODAY],
+      ['32 tarikh ko 500 mile', FIXED_TODAY],
+    ])('flags invalid day in "%s" as date_missing without defaulting to today', (text, todayStr) => {
+      const res = parseUtterance(text, { today: todayStr });
+      expect(res.date).toBeNull();
+      expect(res.warnings).not.toContain('date_defaulted_today');
+      expect(res.needsClarification).toBe('date_missing');
     });
   });
 
@@ -687,7 +718,7 @@ describe('Bolti Diary - Hindi Utterance Parser Module', () => {
     it.each([
       ['6 din kaam kiya 500 per day', 'work', 3000, FIXED_TODAY],
       ['शर्मा जी ने 500 एडवांस दिए', 'advance', 500, FIXED_TODAY],
-      ['15 तारीख को 500 मिले', 'payment', 500, FIXED_TODAY],
+      ['15 तारीख को 500 मिले', 'payment', 500, '2026-11-15'],
       ['आज शर्मा जी के यहाँ काम किया 350', 'work', 350, FIXED_TODAY],
     ])('preserves positive parsing with date for "%s"', (text, expectedIntent, expectedAmount, expectedDate) => {
       const res = parseUtterance(text, { today: FIXED_TODAY });
@@ -702,6 +733,8 @@ describe('Bolti Diary - Hindi Utterance Parser Module', () => {
       'main ne 200 diye',
       'maine 200 diye',
       'I gave 200',
+      'मैंने 6 दिन के 3000 दिए',
+      'maine 6 din 500 roz diye',
     ])('flags first-person giver phrase "%s" with direction_unclear and no saveable draft', (text) => {
       const res = parseUtterance(text, { today: FIXED_TODAY });
       expect(res.intent).toBe('unknown');

@@ -2437,4 +2437,41 @@ describe('useVoiceFlow — Duplicate-Entry Protection (Milestone 4)', () => {
     expect(ctrl.getState().draft.amount).toBe(700);
     expect(ctrl.getState().warnings).not.toContain('possible_duplicate');
   });
+
+  it('asks date_missing on invalid तारीख and resolves a dated draft on "कल" without saving a wrong or missing date', async () => {
+    const { ctrl, speechOut } = setupDupTest();
+
+    await ctrl.handleTranscript('32 तारीख को 500 मिले');
+    expect(ctrl.getState().flowState).toBe('clarifying');
+    expect(ctrl.getState().clarification.reason).toBe('date_missing');
+    expect(ctrl.getState().clarification.message).toBe('तारीख़ समझ नहीं आई। आज या कल बताइए।');
+    expect(ctrl.getState().draft).toBeNull();
+    expect(ctrl.getState().entries).toHaveLength(0);
+
+    // An unclear reply keeps clarifying and never creates/saves a draft
+    await ctrl.handleTranscript('500');
+    expect(ctrl.getState().flowState).toBe('clarifying');
+    expect(ctrl.getState().draft).toBeNull();
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      'तारीख़ समझ नहीं आई। आज या कल बताइए।',
+      { lang: 'hi-IN' }
+    );
+
+    // Answering "कल" produces a dated draft for yesterday (2026-11-27)
+    await ctrl.handleTranscript('कल');
+    expect(ctrl.getState().flowState).toBe('confirming');
+    expect(ctrl.getState().draft).toMatchObject({
+      type: 'payment',
+      amount: 500,
+      date: '2026-11-27',
+    });
+
+    await ctrl.handleTranscript('हाँ');
+    expect(loadEntries()).toHaveLength(1);
+    expect(loadEntries()[0]).toMatchObject({
+      type: 'payment',
+      amount: 500,
+      date: '2026-11-27',
+    });
+  });
 });

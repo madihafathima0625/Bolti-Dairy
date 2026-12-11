@@ -593,6 +593,37 @@ function shiftDateStr(baseDateStr, daysDelta) {
 }
 
 /**
+ * Resolves a day-of-month (1..31) to the most recent valid calendar date
+ * on or before baseToday ('YYYY-MM-DD'), skipping months that lack that day.
+ * Returns null if day is outside 1..31.
+ */
+function resolveDayOfMonth(day, baseToday) {
+  if (!Number.isSafeInteger(day) || day < 1 || day > 31) return null;
+  const [y, m, todayDay] = baseToday.split('-').map(Number);
+  let year = y;
+  let month = m;
+  if (day > todayDay) {
+    month -= 1;
+    if (month < 1) {
+      month = 12;
+      year -= 1;
+    }
+  }
+  for (let i = 0; i < 12; i += 1) {
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    if (day <= daysInMonth) {
+      return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
+    month -= 1;
+    if (month < 1) {
+      month = 12;
+      year -= 1;
+    }
+  }
+  return null;
+}
+
+/**
  * Formats a Date object to YYYY-MM-DD.
  */
 function toDateStr(dateOrStr) {
@@ -823,9 +854,21 @@ export function parseUtterance(text, options = {}) {
       }
       date = shiftDateStr(baseToday, -daysCount);
     } else {
-      // Default to today if no date keyword present
-      date = baseToday;
-      warnings.push('date_defaulted_today');
+      // Check "N तारीख" / "N tarikh" / "N tareekh"
+      const tarikhMatch = /(?:^|\s)(\d+)\s*(?:तारीख|tarikh|tareekh)(?=\s|$)/i.exec(norm);
+      if (tarikhMatch) {
+        const resolved = resolveDayOfMonth(parseInt(tarikhMatch[1], 10), baseToday);
+        if (resolved) {
+          date = resolved;
+        } else {
+          date = null;
+          needsClarification = 'date_missing';
+        }
+      } else {
+        // Default to today if no date keyword present
+        date = baseToday;
+        warnings.push('date_defaulted_today');
+      }
     }
   }
 
@@ -915,14 +958,18 @@ export function parseUtterance(text, options = {}) {
   } else if (hasWorkCue && hasPaymentCue) {
     // Both work and payment cues present -> ambiguous!
     intent = 'ambiguous';
-    needsClarification = 'intent_ambiguous';
+    if (needsClarification !== 'date_missing') {
+      needsClarification = 'intent_ambiguous';
+    }
   } else if (hasWorkCue) {
     intent = 'work';
   } else if (hasPaymentCue) {
     intent = 'payment';
   } else {
     intent = 'unknown';
-    needsClarification = 'intent_unclear';
+    if (needsClarification !== 'date_missing') {
+      needsClarification = 'intent_unclear';
+    }
   }
 
   // ----------------------------------------------------
@@ -957,7 +1004,9 @@ export function parseUtterance(text, options = {}) {
     const inferred = parseAgreedWorkDetails(transcript);
     if (inferred.days !== null || inferred.rate !== null || inferred.total !== null) {
       intent = 'work';
-      needsClarification = false;
+      if (needsClarification !== 'date_missing') {
+        needsClarification = false;
+      }
     }
   }
   if (intent === 'work') {
@@ -966,21 +1015,23 @@ export function parseUtterance(text, options = {}) {
     rate = agreedDetails.rate;
   }
 
-  if (intent === 'work' && days !== null && rate === null) {
-    if (agreedDetails.total !== null) {
-      if (agreedDetails.total % days === 0) {
-        rate = agreedDetails.total / days;
-        amount = agreedDetails.total;
+  if (needsClarification !== 'date_missing') {
+    if (intent === 'work' && days !== null && rate === null) {
+      if (agreedDetails.total !== null) {
+        if (agreedDetails.total % days === 0) {
+          rate = agreedDetails.total / days;
+          amount = agreedDetails.total;
+        } else {
+          needsClarification = 'amount_days_division';
+        }
       } else {
-        needsClarification = 'amount_days_division';
+        needsClarification = 'rate_missing';
       }
-    } else {
-      needsClarification = 'rate_missing';
+    } else if (intent === 'work' && rate !== null && days === null) {
+      needsClarification = 'days_missing';
+    } else if (intent === 'work' && days !== null && rate !== null) {
+      amount = days * rate;
     }
-  } else if (intent === 'work' && rate !== null && days === null) {
-    needsClarification = 'days_missing';
-  } else if (intent === 'work' && days !== null && rate !== null) {
-    amount = days * rate;
   }
 
   // If intent requires clarification (like ambiguous or unknown), amount is null
