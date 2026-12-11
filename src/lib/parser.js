@@ -1042,12 +1042,21 @@ export function parseUtterance(text, options = {}) {
     }
   }
 
-  // If intent requires clarification (like ambiguous or unknown), amount is null
+  const canExposeHourlyAmount =
+    hours !== null &&
+    moneyCandidates.length === 1 &&
+    !hasNegatedAction &&
+    !hasFirstPersonGiver &&
+    (needsClarification === 'intent_unclear' ||
+      (needsClarification === 'intent_ambiguous' && !moneyCandidates[0].hasCurrencyWord));
+
+  // Keep a unique hourly amount visible while still requiring intent clarification.
   if (needsClarification) {
+    if (canExposeHourlyAmount) amount = moneyCandidates[0].value;
     return {
       transcript,
       intent,
-      amount: null,
+      amount,
       hours,
       date,
       site,
