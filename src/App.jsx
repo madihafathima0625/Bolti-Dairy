@@ -21,7 +21,6 @@ import {
   totalEarned,
   totalReceived,
   pendingStatus,
-  sortedByDateDesc,
 } from './lib/ledger';
 import { prepareForUserAction } from './lib/userAction';
 import { getLocalDateString } from './lib/localDate';
@@ -191,8 +190,6 @@ export const App = () => {
   const earned = totalEarned(entries);
   const received = totalReceived(entries);
   const pendingInfo = pendingStatus(entries);
-  const sortedEntries = sortedByDateDesc(entries);
-
   const summary = {
     totalEarned: earned,
     amountReceived: received,
@@ -458,7 +455,7 @@ export const App = () => {
               </div>
             </section>
 
-            <RecentActivity records={sortedEntries} />
+            <RecentActivity records={entries} />
           </>
         )}
 

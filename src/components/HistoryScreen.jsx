@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { sortedByDateDesc } from '../lib/ledger';
 import { filterHistoryEntries } from '../lib/history';
 import { exportJson, importJson } from '../lib/storage';
-import { getLocalDateString } from '../lib/localDate';
+import { formatReadableHindiDate, getLocalDateString } from '../lib/localDate';
 import { parseConfirmation } from '../lib/parser';
 import { siteKey } from '../lib/siteMatch';
 import * as speechInput from '../lib/speechInput';
@@ -551,7 +551,7 @@ export const HistoryScreen = ({
         <div className="history-groups">
           {groups.map((group) => (
             <section key={group.date} className="history-date-group">
-              <h3 className="history-date-heading">{group.date}</h3>
+              <h3 className="history-date-heading">{formatReadableHindiDate(group.date)}</h3>
               <div className="history-items-list">
                 {group.items.map((item) => {
                   const isWork = item.type === 'work';
@@ -628,7 +628,7 @@ export const HistoryScreen = ({
                           <dl className="history-delete-details" id={`history-delete-details-${item.id}`}>
                             <div><dt>{t('confirm_field_type')}</dt><dd>{typeLabel}</dd></div>
                             <div><dt>{t('confirm_field_amount')}</dt><dd>₹{formatRupee(item.amount)}</dd></div>
-                            <div><dt>{t('confirm_field_date')}</dt><dd>{item.date}</dd></div>
+                            <div><dt>{t('confirm_field_date')}</dt><dd>{formatReadableHindiDate(item.date)}</dd></div>
                             <div><dt>{t('confirm_field_site')}</dt><dd>{item.site || t('confirm_site_missing')}</dd></div>
                           </dl>
                           <p className="history-delete-question" id={`history-delete-title-${item.id}`}>

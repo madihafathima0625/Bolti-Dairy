@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { HistoryScreen } from '../components/HistoryScreen';
+import { RecentActivity } from '../components/RecentActivity';
 import { StatementScreen } from '../components/StatementScreen';
 import { importJson, exportJson } from '../lib/storage';
 import { buildFullStatementSummary } from '../lib/fullStatement';
@@ -44,6 +45,64 @@ const makeEntries = () => [
     createdAt: '2026-11-27T09:00:00.000Z',
   },
 ];
+
+describe('RecentActivity', () => {
+  it('shows a newly added backdated entry first, even when a later date exists', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-11T12:00:00.000Z'));
+    const records = [
+      {
+        id: 'older-addition',
+        type: 'work',
+        amount: 700,
+        date: '2026-12-10',
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: '2026-12-10T10:00:00.000Z',
+      },
+      {
+        id: 'new-backdated-addition',
+        type: 'work',
+        amount: 500,
+        date: '2026-11-15',
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: '2026-12-11T10:00:00.000Z',
+      },
+    ];
+
+    const { container } = render(<RecentActivity records={records} />);
+    const rows = container.querySelectorAll('.activity-item');
+
+    expect(rows[0]).toHaveTextContent('₹500');
+    expect(rows[0]).toHaveTextContent('15 नवंबर');
+  });
+
+  it('shows a backdated entry as a readable Hindi date in Recent Activity, History, and Statement', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-11T12:00:00.000Z'));
+    const entries = [{
+      id: 'backdated-entry',
+      type: 'work',
+      amount: 500,
+      date: '2026-11-15',
+      site: 'शर्मा जी',
+      note: '',
+      createdAt: '2026-12-11T10:00:00.000Z',
+    }];
+
+    render(
+      <>
+        <RecentActivity records={entries} />
+        <HistoryScreen entries={entries} />
+        <StatementScreen entries={entries} />
+      </>
+    );
+
+    expect(screen.getAllByText('15 नवंबर')).toHaveLength(3);
+    expect(screen.queryByText('2026-11-15')).not.toBeInTheDocument();
+  });
+});
 
 // ── History Screen ───────────────────────────────────────────────
 describe('HistoryScreen', () => {
@@ -89,7 +148,9 @@ describe('HistoryScreen', () => {
   });
 
   it('renders real entries grouped by date', () => {
-    render(
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-28T12:00:00.000Z'));
+    const { container } = render(
       <HistoryScreen
         entries={makeEntries()}
         onUpdateEntry={vi.fn()}
@@ -98,8 +159,12 @@ describe('HistoryScreen', () => {
       />
     );
 
-    expect(screen.getByText('2026-11-28')).toBeInTheDocument();
-    expect(screen.getByText('2026-11-27')).toBeInTheDocument();
+    expect(
+      Array.from(
+        container.querySelectorAll('.history-date-heading'),
+        (heading) => heading.textContent
+      )
+    ).toEqual(['आज', 'कल']);
     expect(screen.getByText('₹500')).toBeInTheDocument();
     expect(screen.getByText('₹200')).toBeInTheDocument();
     expect(screen.getByText('₹100')).toBeInTheDocument();
@@ -144,6 +209,8 @@ describe('HistoryScreen', () => {
   });
 
   it('delete shows the full entry and keeps it until the second-step confirmation', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-11T12:00:00.000Z'));
     const onDelete = vi.fn();
     render(
       <HistoryScreen
@@ -159,7 +226,7 @@ describe('HistoryScreen', () => {
     expect(screen.getByText('क्या यह एंट्री मिटानी है?')).toBeInTheDocument();
     expect(screen.getByTestId('history-delete-confirm-e1')).toHaveTextContent('काम');
     expect(screen.getByTestId('history-delete-confirm-e1')).toHaveTextContent('₹500');
-    expect(screen.getByTestId('history-delete-confirm-e1')).toHaveTextContent('2026-11-28');
+    expect(screen.getByTestId('history-delete-confirm-e1')).toHaveTextContent('28 नवंबर');
     expect(screen.getByTestId('history-delete-confirm-e1')).toHaveTextContent('शर्मा जी');
     expect(onDelete).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(

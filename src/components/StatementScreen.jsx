@@ -9,6 +9,7 @@ import {
 } from '../lib/ledger';
 import { siteKey, sitesMatch } from '../lib/siteMatch';
 import { t } from '../i18n';
+import { formatReadableHindiDate } from '../lib/localDate';
 import { FinancialSummary } from './FinancialSummary';
 import * as speechOutput from '../lib/speechOutput';
 import { SpeakerIcon, ShareIcon } from './Icons';
@@ -313,7 +314,7 @@ export const StatementScreen = ({
                 }
                 return (
                   <tr key={item.id}>
-                    <td>{item.date}</td>
+                    <td>{formatReadableHindiDate(item.date)}</td>
                     <td>{typeLabel(item.type)}</td>
                     <td>{detailParts.join(' • ') || '—'}</td>
                     <td className="num-col">₹{formatRupee(item.amount)}</td>

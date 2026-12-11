@@ -1,5 +1,6 @@
 import React from 'react';
 import { t } from '../i18n';
+import { formatReadableHindiDate } from '../lib/localDate';
 
 const formatRupee = (num) => {
   return new Intl.NumberFormat('en-IN', {
@@ -8,6 +9,11 @@ const formatRupee = (num) => {
 };
 
 export const RecentActivity = ({ records = [] }) => {
+  const recentRecords = [...records].sort((a, b) => {
+    const byCreatedAt = String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+    return byCreatedAt || String(b.date || '').localeCompare(String(a.date || ''));
+  });
+
   return (
     <section className="activity-section" aria-label={t('activity_title')}>
       <div className="section-heading-row">
@@ -20,7 +26,7 @@ export const RecentActivity = ({ records = [] }) => {
         </h2>
       </div>
 
-      {records.length === 0 ? (
+      {recentRecords.length === 0 ? (
         <div className="empty-state">
           <svg className="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -34,7 +40,7 @@ export const RecentActivity = ({ records = [] }) => {
         </div>
       ) : (
         <div className="activity-list">
-          {records.map((item) => {
+          {recentRecords.map((item) => {
             const isWork = item.type === 'work' || item.type === 'wage';
             const isAdvance = item.type === 'advance';
             const isPayment = item.type === 'payment';
@@ -95,7 +101,7 @@ export const RecentActivity = ({ records = [] }) => {
                   <span className={`activity-amount ${amountClass}`}>
                     {prefix}₹{formatRupee(item.amount)}
                   </span>
-                  <span className="activity-date">{item.date}</span>
+                  <span className="activity-date">{formatReadableHindiDate(item.date)}</span>
                 </div>
               </div>
             );
