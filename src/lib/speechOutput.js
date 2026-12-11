@@ -5,7 +5,8 @@
  * async voiceschanged handling, and graceful fallback when no Hindi voice exists.
  */
 
-const SAFETY_TIMEOUT_MS = 12000;
+const MIN_CHUNK_TIMEOUT_MS = 6000;
+const MAX_SPEECH_CHUNK_LENGTH = 150;
 const VOICES_CHANGED_TIMEOUT_MS = 300;
 const CANCELLED_RESULT = { spoken: false, reason: 'cancelled' };
 
@@ -91,6 +92,34 @@ function ensureVoicesLoaded(synth) {
   });
 }
 
+function splitLongChunk(chunk) {
+  const chunks = [];
+  let remaining = chunk.trim();
+
+  while (remaining.length > MAX_SPEECH_CHUNK_LENGTH) {
+    const commaIndex = remaining.lastIndexOf(',', MAX_SPEECH_CHUNK_LENGTH - 1);
+    const spaceIndex = remaining.lastIndexOf(' ', MAX_SPEECH_CHUNK_LENGTH - 1);
+    const breakIndex = Math.max(commaIndex, spaceIndex);
+    const endIndex = breakIndex > 0
+      ? breakIndex + (breakIndex === commaIndex ? 1 : 0)
+      : MAX_SPEECH_CHUNK_LENGTH;
+    chunks.push(remaining.slice(0, endIndex).trim());
+    remaining = remaining.slice(endIndex).trim();
+  }
+
+  if (remaining) chunks.push(remaining);
+  return chunks;
+}
+
+function splitSpeechText(text) {
+  const sentenceChunks = text.match(/[^।.!?\n]+[।.!?]*|\n+/g) || [];
+  return sentenceChunks.flatMap(splitLongChunk);
+}
+
+function chunkTimeout(chunk) {
+  return Math.max(MIN_CHUNK_TIMEOUT_MS, chunk.length * 150);
+}
+
 function invalidateSpeech() {
   speechGeneration += 1;
   const finish = activeSpeechFinish;
@@ -128,6 +157,10 @@ export async function speak(text, { lang = 'hi-IN' } = {}) {
   if (!text || typeof text !== 'string') {
     return { spoken: false, reason: 'empty' };
   }
+  const chunks = splitSpeechText(text);
+  if (chunks.length === 0) {
+    return { spoken: false, reason: 'empty' };
+  }
 
   const synth = getSynthesis();
   if (!synth || typeof window.SpeechSynthesisUtterance === 'undefined') {
@@ -146,7 +179,19 @@ export async function speak(text, { lang = 'hi-IN' } = {}) {
     };
     activeSpeechFinish = finish;
 
-    const startSpeech = async () => {
+    const speakChunk = async (index, didTimeout = false) => {
+      if (settled) return;
+      if (generation !== speechGeneration) {
+        finish(CANCELLED_RESULT);
+        return;
+      }
+      if (index >= chunks.length) {
+        finish(didTimeout
+          ? { spoken: true, reason: 'timeout' }
+          : { spoken: true });
+        return;
+      }
+
       await ensureVoicesLoaded(synth);
       if (generation !== speechGeneration) {
         finish(CANCELLED_RESULT);
@@ -159,35 +204,50 @@ export async function speak(text, { lang = 'hi-IN' } = {}) {
         return;
       }
 
+      let chunkSettled = false;
+      const finishChunk = (result = {}) => {
+        if (chunkSettled || settled) return;
+        chunkSettled = true;
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        if (generation !== speechGeneration) {
+          finish(CANCELLED_RESULT);
+          return;
+        }
+        if (result.error) {
+          finish({ spoken: false, reason: 'error' });
+          return;
+        }
+        speakChunk(index + 1, didTimeout || Boolean(result.timeout));
+      };
+
       timer = setTimeout(() => {
-        if (generation !== speechGeneration) return;
-        finish({ spoken: true, reason: 'timeout' });
+        if (generation !== speechGeneration || settled || chunkSettled) return;
+        chunkSettled = true;
+        timer = null;
         try {
           synth.cancel();
         } catch {
           // Ignore synthesis cancel errors
         }
-      }, SAFETY_TIMEOUT_MS);
+        speakChunk(index + 1, true);
+      }, chunkTimeout(chunks[index]));
 
       try {
-        const utterance = new window.SpeechSynthesisUtterance(text);
+        const utterance = new window.SpeechSynthesisUtterance(chunks[index]);
         utterance.lang = lang;
         utterance.voice = voice;
-        utterance.onend = () => {
-          if (generation === speechGeneration) finish({ spoken: true });
-        };
-        utterance.onerror = () => {
-          if (generation === speechGeneration) {
-            finish({ spoken: false, reason: 'error' });
-          }
-        };
+        utterance.onend = () => finishChunk();
+        utterance.onerror = () => finishChunk({ error: true });
 
         synth.speak(utterance);
       } catch {
-        finish({ spoken: false, reason: 'error' });
+        finishChunk({ error: true });
       }
     };
 
-    startSpeech();
+    speakChunk(0);
   });
 }

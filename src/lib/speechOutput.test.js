@@ -150,4 +150,128 @@ describe('speechOutput', () => {
     expect(res).toEqual({ spoken: true, reason: 'timeout' });
     expect(cancelSpy).toHaveBeenCalledTimes(2);
   });
+
+  it('speaks six sentences whose total duration exceeds the old single-utterance timeout', async () => {
+    const utterances = [];
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        getVoices: () => [{ lang: 'hi-IN', name: 'Hindi' }],
+        speak: vi.fn((utterance) => {
+          utterances.push(utterance);
+          setTimeout(() => utterance.onend(), 2500);
+        }),
+        cancel: vi.fn(),
+      },
+      configurable: true,
+    });
+    const text = 'पहला वाक्य। दूसरा वाक्य। तीसरा वाक्य। चौथा वाक्य। पाँचवाँ वाक्य। छठा वाक्य।';
+
+    const promise = speak(text);
+    await vi.advanceTimersByTimeAsync(15000);
+
+    expect(await promise).toEqual({ spoken: true });
+    expect(utterances.map((utterance) => utterance.text)).toEqual([
+      'पहला वाक्य।',
+      'दूसरा वाक्य।',
+      'तीसरा वाक्य।',
+      'चौथा वाक्य।',
+      'पाँचवाँ वाक्य।',
+      'छठा वाक्य।',
+    ]);
+  });
+
+  it('splits an overlong sentence into speech-safe pieces', async () => {
+    const utterances = [];
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        getVoices: () => [{ lang: 'hi-IN', name: 'Hindi' }],
+        speak: vi.fn((utterance) => utterances.push(utterance)),
+        cancel: vi.fn(),
+      },
+      configurable: true,
+    });
+    const text = Array(10).fill('कमाई का हिसाब, बाकी रकम').join(' ');
+
+    const promise = speak(text);
+    await vi.advanceTimersByTimeAsync(0);
+    for (let index = 0; index < utterances.length; index += 1) {
+      utterances[index].onend();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+
+    expect(await promise).toEqual({ spoken: true });
+    expect(utterances.length).toBeGreaterThan(1);
+    expect(utterances.every((utterance) => utterance.text.length <= 150)).toBe(true);
+    expect(utterances.map((utterance) => utterance.text).join(' ')).toBe(text);
+  });
+
+  it('cancels the remaining speech queue immediately', async () => {
+    const utterances = [];
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        getVoices: () => [{ lang: 'hi-IN', name: 'Hindi' }],
+        speak: vi.fn((utterance) => utterances.push(utterance)),
+        cancel: vi.fn(),
+      },
+      configurable: true,
+    });
+
+    const promise = speak('पहला वाक्य। दूसरा वाक्य। तीसरा वाक्य।');
+    await vi.advanceTimersByTimeAsync(0);
+    utterances[0].onend();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(utterances).toHaveLength(2);
+
+    cancel();
+    expect(await promise).toEqual({ spoken: false, reason: 'cancelled' });
+    utterances[1].onend();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(utterances).toHaveLength(2);
+  });
+
+  it('a new speak call cancels the previous queue', async () => {
+    const utterances = [];
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        getVoices: () => [{ lang: 'hi-IN', name: 'Hindi' }],
+        speak: vi.fn((utterance) => utterances.push(utterance)),
+        cancel: vi.fn(),
+      },
+      configurable: true,
+    });
+
+    const oldPromise = speak('पहला वाक्य। दूसरा वाक्य। तीसरा वाक्य।');
+    await vi.advanceTimersByTimeAsync(0);
+    utterances[0].onend();
+    await vi.advanceTimersByTimeAsync(0);
+    const newPromise = speak('नया जवाब');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(await oldPromise).toEqual({ spoken: false, reason: 'cancelled' });
+    expect(utterances).toHaveLength(3);
+    utterances[1].onend();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(utterances).toHaveLength(3);
+    utterances[2].onend();
+    expect(await newPromise).toEqual({ spoken: true });
+  });
+
+  it('does not continue the queue after a chunk errors', async () => {
+    const utterances = [];
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        getVoices: () => [{ lang: 'hi-IN', name: 'Hindi' }],
+        speak: vi.fn((utterance) => utterances.push(utterance)),
+        cancel: vi.fn(),
+      },
+      configurable: true,
+    });
+
+    const promise = speak('पहला वाक्य। दूसरा वाक्य।');
+    await vi.advanceTimersByTimeAsync(0);
+    utterances[0].onerror();
+
+    expect(await promise).toEqual({ spoken: false, reason: 'error' });
+    expect(utterances).toHaveLength(1);
+  });
 });
