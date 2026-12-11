@@ -352,6 +352,7 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
   it('a second tap on the same speaker within 300 ms does not repeat speech', () => {
     const speak = vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
     render(<App />);
+    speak.mockClear();
     const speaker = screen.getByRole('button', { name: 'कमाई सुनें' });
 
     fireEvent.click(speaker);

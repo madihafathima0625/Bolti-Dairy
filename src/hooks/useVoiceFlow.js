@@ -49,6 +49,7 @@ import {
 import * as speechInput from '../lib/speechInput';
 import * as speechOutput from '../lib/speechOutput';
 import { formatReadableHindiDate } from '../lib/localDate';
+import { showAndSpeak } from '../lib/showAndSpeak';
 import { t } from '../i18n';
 
 const VISIBLE_WARNINGS = new Set([
@@ -1429,6 +1430,7 @@ export function createVoiceFlowController(deps = {}) {
             answerText: t('history_voice_deleted'),
             ...(savedPersistently !== true ? { persistent: false } : {}),
           });
+          await showAndSpeak(t('history_voice_deleted'));
           await speakAndMaybeListen(t('history_voice_delete_undo_offer'), {
             listenAfter: true,
             context: 'partner_action',
@@ -2247,6 +2249,7 @@ export function createVoiceFlowController(deps = {}) {
           errorCode: 'save_failed',
           errorText: t('error_save_failed', { reason: result.error }),
         });
+        await showAndSpeak(t('error_save_failed_spoken'));
         return result;
       }
 

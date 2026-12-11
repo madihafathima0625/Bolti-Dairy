@@ -9,6 +9,7 @@ import { filterHistoryEntries } from '../lib/history';
 import { exportJson, importJson } from '../lib/storage';
 import { formatReadableHindiDate, getLocalDateString } from '../lib/localDate';
 import { parseConfirmation } from '../lib/parser';
+import { useSpeakOnTransition } from '../hooks/useSpeakOnTransition';
 import { siteKey } from '../lib/siteMatch';
 import * as speechInput from '../lib/speechInput';
 import * as speechOutput from '../lib/speechOutput';
@@ -74,6 +75,7 @@ export const HistoryScreen = ({
   const [restoreBackupReady, setRestoreBackupReady] = useState(false);
   const [importError, setImportError] = useState('');
   const [importSuccess, setImportSuccess] = useState('');
+  const [deleteOutcomeText, setDeleteOutcomeText] = useState('');
   const [backupSpeechFallback, setBackupSpeechFallback] = useState('');
   const [deleteVoiceMessage, setDeleteVoiceMessage] = useState('');
   const [isDeleteListening, setIsDeleteListening] = useState(false);
@@ -123,6 +125,23 @@ export const HistoryScreen = ({
   }, [entries, effectiveType, effectiveSite, effectivePeriod, effectiveDateRange]);
 
   const groups = groupEntriesByDate(filteredEntries);
+  const importantMessages = [];
+  if (pendingImport) {
+    importantMessages.push({
+      id: 'restore-confirm',
+      text: `${t('history_import_confirm_q', { count: pendingImport.length })} ${t('history_restore_backup_required')}`,
+    });
+  }
+  if (importSuccess) {
+    importantMessages.push({ id: 'restore-success', text: importSuccess });
+  }
+  if (importError) {
+    importantMessages.push({ id: 'restore-error', text: importError });
+  }
+  if (deleteOutcomeText) {
+    importantMessages.push({ id: 'manual-delete-outcome', text: deleteOutcomeText });
+  }
+  useSpeakOnTransition(importantMessages);
 
   const resetDeleteTimer = () => {
     if (deleteTimeoutRef.current !== null) {
@@ -502,6 +521,12 @@ export const HistoryScreen = ({
         </div>
       )}
 
+      {deleteOutcomeText && (
+        <p className="tile-spoken-fallback" role="status" data-testid="manual-delete-outcome">
+          {deleteOutcomeText}
+        </p>
+      )}
+
       {pendingImport && (
         <div
           className="clarification-card"
@@ -663,6 +688,7 @@ export const HistoryScreen = ({
                               className="action-btn btn-delete-confirm"
                               onClick={() => {
                                 onDeleteEntry(item.id);
+                                setDeleteOutcomeText(t('history_manual_delete_done'));
                                 setConfirmDeleteId(null);
                               }}
                             >
@@ -713,6 +739,7 @@ export const HistoryScreen = ({
                             onClick={() => {
                               setEditingEntry(null);
                               setDeleteVoiceMessage('');
+                              setDeleteOutcomeText('');
                               setConfirmDeleteId(item.id);
                             }}
                           >

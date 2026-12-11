@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { createEntry } from '../lib/ledger';
+import { useSpeakOnTransition } from '../hooks/useSpeakOnTransition';
 import { t } from '../i18n';
 
 export const EditEntryForm = ({ initialDraft, onSave, onCancel }) => {
@@ -28,6 +29,12 @@ export const EditEntryForm = ({ initialDraft, onSave, onCancel }) => {
       : ''
   );
   const [validationError, setValidationError] = useState('');
+  const spokenValidationError = /[A-Za-z]/.test(validationError)
+    ? t('edit_validation_error_spoken')
+    : validationError;
+  useSpeakOnTransition(validationError
+    ? [{ id: 'edit-validation', text: spokenValidationError }]
+    : []);
 
   const handleSubmit = (e) => {
     e.preventDefault();

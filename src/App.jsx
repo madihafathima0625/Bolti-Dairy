@@ -15,8 +15,11 @@ import {
   PaymentIcon,
   AdvanceIcon,
   PendingIcon,
+  SpeakerIcon,
 } from './components/Icons';
 import { useVoiceFlow } from './hooks/useVoiceFlow';
+import { useSpeakOnTransition } from './hooks/useSpeakOnTransition';
+import { showAndSpeak } from './lib/showAndSpeak';
 import {
   totalEarned,
   totalReceived,
@@ -190,6 +193,69 @@ export const App = () => {
   const earned = totalEarned(entries);
   const received = totalReceived(entries);
   const pendingInfo = pendingStatus(entries);
+  const errorBannerVisible = activeTab === 'home'
+    ? Boolean(errorText)
+    : Boolean(!speechSupported || errorText);
+  const errorBannerText = activeTab !== 'home' && !speechSupported
+    ? t('error_unsupported_elsewhere')
+    : errorText;
+  const speakableErrorKeys = [
+    'error_mic_denied',
+    'error_no_mic',
+    'error_network',
+    'error_voice_offline',
+    'error_unsupported',
+    'error_unsupported_elsewhere',
+    'error_unknown',
+  ];
+  const saveFailurePrefix = `${t('error_save_failed', { reason: '' })}`;
+  const errorMessageKey = voiceFlow.errorCode === 'save_failed' &&
+    errorText.startsWith(saveFailurePrefix)
+    ? 'error_save_failed'
+    : speakableErrorKeys.find((key) => t(key) === errorBannerText);
+  const errorSpeechText = errorMessageKey === 'error_save_failed'
+    ? t('error_save_failed_spoken')
+    : errorMessageKey
+      ? errorBannerText
+      : '';
+  const storageDataWarningKey = storageStatus?.corrupt
+    ? storageStatus.corruptCopySaved
+      ? 'notice_storage_corrupt'
+      : 'notice_storage_corrupt_copy_failed'
+    : storageStatus?.droppedInvalidCount > 0
+      ? storageStatus.corruptCopySaved
+        ? 'notice_storage_dropped'
+        : 'notice_storage_dropped_copy_failed'
+      : null;
+  const storageDataWarningText = storageDataWarningKey
+    ? t(storageDataWarningKey, { count: storageStatus.droppedInvalidCount })
+    : '';
+  const importantMessages = [];
+  if (errorBannerVisible && errorSpeechText && errorMessageKey !== 'error_save_failed') {
+    importantMessages.push({
+      id: `error:${voiceFlow.errorCode || errorMessageKey}:${errorSpeechText}`,
+      text: errorSpeechText,
+    });
+  }
+  if (!persistent) {
+    importantMessages.push({
+      id: 'storage:not-persistent',
+      text: t('notice_not_persistent'),
+    });
+  }
+  if (storageDataWarningKey === 'notice_storage_corrupt') {
+    importantMessages.push({
+      id: 'storage:corrupt',
+      text: storageDataWarningText,
+    });
+  } else if (storageDataWarningKey === 'notice_storage_dropped') {
+    importantMessages.push({
+      id: 'storage:dropped',
+      text: storageDataWarningText,
+    });
+  }
+  useSpeakOnTransition(importantMessages);
+
   const summary = {
     totalEarned: earned,
     amountReceived: received,
@@ -224,17 +290,7 @@ export const App = () => {
 
       {storageStatus?.corrupt || storageStatus?.droppedInvalidCount > 0 ? (
         <div className="notice-banner notice-amber no-print" role="alert" data-testid="storage-data-warning">
-          <span>
-            {storageStatus.corrupt
-              ? t(storageStatus.corruptCopySaved
-                ? 'notice_storage_corrupt'
-                : 'notice_storage_corrupt_copy_failed')
-              : t(storageStatus.corruptCopySaved
-                ? 'notice_storage_dropped'
-                : 'notice_storage_dropped_copy_failed', {
-                count: storageStatus.droppedInvalidCount,
-              })}
-          </span>
+          <span>{storageDataWarningText}</span>
         </div>
       ) : null}
 
@@ -249,11 +305,27 @@ export const App = () => {
       )}
 
       <main className={`main-content ${activeTab === 'home' ? 'home-main-content' : ''}`}>
-        {activeTab !== 'home' && (!speechSupported || errorText) && (
+        {activeTab !== 'home' && errorBannerVisible && (
           <div className="error-banner" role="alert" data-testid="error-banner">
-            <p>{speechSupported ? errorText : t('error_unsupported_elsewhere')}</p>
+            <p>{errorBannerText}</p>
+            {errorSpeechText && (
+              <button
+                type="button"
+                className="speaker-icon-btn"
+                aria-label={t('error_replay_speak')}
+                onClick={() => showAndSpeak(errorSpeechText)}
+              >
+                <SpeakerIcon size={18} />
+              </button>
+            )}
           </div>
         )}
+        {activeTab !== 'home' &&
+          answerText === t('history_voice_deleted') && (
+            <div className="answer-card" role="status" data-testid="voice-delete-answer">
+              <p className="answer-text">{answerText}</p>
+            </div>
+          )}
         {isSpeaking && speakingText && (
           <div className="interim-transcript-box" role="status" aria-live="polite" data-testid="speaking-text">
             {speakingText}
@@ -296,6 +368,16 @@ export const App = () => {
             {errorText && activeTab === 'home' && (
               <div className="error-banner" role="alert" data-testid="error-banner">
                 <p>{errorText}</p>
+                {errorSpeechText && (
+                  <button
+                    type="button"
+                    className="speaker-icon-btn"
+                    aria-label={t('error_replay_speak')}
+                    onClick={() => showAndSpeak(errorSpeechText)}
+                  >
+                    <SpeakerIcon size={18} />
+                  </button>
+                )}
               </div>
             )}
 
