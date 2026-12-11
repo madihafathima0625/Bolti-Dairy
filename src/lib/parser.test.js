@@ -672,11 +672,29 @@ describe('Bolti Diary - Hindi Utterance Parser Module', () => {
       'आज काम नहीं किया',
       "didn't get paid",
       'मेरा फ़ोन नंबर 9876543210 है',
+      'तीन दिन से काम नहीं मिला',
+      'तीन दिन काम नहीं मिला',
+      '500 नहीं मिले',
+      'पैसे नहीं मिले',
     ])('does not create a ledger draft for negated or unrelated speech "%s"', (text) => {
       const res = parseUtterance(text, { today: FIXED_TODAY });
+      expect(['work', 'payment', 'advance']).not.toContain(res.intent);
       expect(res.intent).toBe('unknown');
       expect(res.amount).toBeNull();
       expect(res.needsClarification).toBe('intent_unclear');
+    });
+
+    it.each([
+      ['6 din kaam kiya 500 per day', 'work', 3000, FIXED_TODAY],
+      ['शर्मा जी ने 500 एडवांस दिए', 'advance', 500, FIXED_TODAY],
+      ['15 तारीख को 500 मिले', 'payment', 500, FIXED_TODAY],
+      ['आज शर्मा जी के यहाँ काम किया 350', 'work', 350, FIXED_TODAY],
+    ])('preserves positive parsing with date for "%s"', (text, expectedIntent, expectedAmount, expectedDate) => {
+      const res = parseUtterance(text, { today: FIXED_TODAY });
+      expect(res.intent).toBe(expectedIntent);
+      expect(res.amount).toBe(expectedAmount);
+      expect(res.date).toBe(expectedDate);
+      expect(res.needsClarification).toBe(false);
     });
 
     it.each([

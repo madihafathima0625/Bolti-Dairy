@@ -953,7 +953,7 @@ export function parseUtterance(text, options = {}) {
   // Optional agreed work days/rate. Day counts and daily rates are kept out of
   // the generic amount extraction and are only accepted for work entries.
   let agreedDetails = { days: null, rate: null, total: null };
-  if (intent === 'unknown') {
+  if (intent === 'unknown' && !hasNegatedAction && !hasFirstPersonGiver) {
     const inferred = parseAgreedWorkDetails(transcript);
     if (inferred.days !== null || inferred.rate !== null || inferred.total !== null) {
       intent = 'work';
