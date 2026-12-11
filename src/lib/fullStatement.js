@@ -8,6 +8,7 @@ import {
   sortedByDateDesc,
 } from './ledger';
 import { sitesMatch } from './siteMatch';
+import { formatHindiDate } from './localDate';
 import { t } from '../i18n';
 
 function isCalendarDate(value) {
@@ -29,13 +30,7 @@ function normalizeDateRange(dateRange) {
 }
 
 function formatDate(dateString) {
-  if (!isCalendarDate(dateString)) return dateString || '';
-  return new Intl.DateTimeFormat('hi-IN', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${dateString}T00:00:00Z`));
+  return formatHindiDate(dateString);
 }
 
 function getBalanceText(balance) {

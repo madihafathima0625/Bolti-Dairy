@@ -24,6 +24,7 @@ import {
   sortedByDateDesc,
 } from './lib/ledger';
 import { prepareForUserAction } from './lib/userAction';
+import { getLocalDateString } from './lib/localDate';
 import { t } from './i18n';
 
 const SEEN_GUIDE_KEY = 'bolti-diary:seenGuide';
@@ -387,6 +388,7 @@ export const App = () => {
                 draft={draft}
                 warnings={warnings}
                 readbackText={speakingText}
+                today={getLocalDateString()}
                 onConfirm={confirmDraft}
                 onEdit={openEdit}
                 onCancel={cancelDraft}

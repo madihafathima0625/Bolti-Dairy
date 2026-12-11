@@ -447,6 +447,7 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
           site: 'शर्मा जी',
         }}
         warnings={['no_currency_word']}
+        today="2026-11-30"
         onConfirm={onConfirm}
         onEdit={onEdit}
         onCancel={onCancel}
@@ -454,7 +455,8 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     );
 
     expect(screen.getByTestId('confirmation-amount')).toHaveTextContent('₹350');
-    expect(screen.getByText('2026-11-28')).toBeInTheDocument();
+    expect(screen.getByText('28 नवंबर')).toBeInTheDocument();
+    expect(screen.queryByText('2026-11-28')).not.toBeInTheDocument();
     expect(screen.getByText('शर्मा जी')).toBeInTheDocument();
 
     const saveBtn = screen.getByRole('button', { name: 'दर्ज करें' });
@@ -492,6 +494,53 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
 
     expect(screen.getByText('6 दिन × ₹500')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'दर्ज करें' })).toBeInTheDocument();
+  });
+
+  it('renders readable Hindi dates on ConfirmationCard for non-today, today, yesterday, and prior-year dates', () => {
+    const { rerender } = render(
+      <ConfirmationCard
+        draft={{ type: 'payment', amount: 500, date: '2026-11-15', site: '' }}
+        today="2026-11-28"
+        onConfirm={vi.fn()}
+        onEdit={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(screen.getByText('15 नवंबर')).toBeInTheDocument();
+    expect(screen.queryByText('2026-11-15')).not.toBeInTheDocument();
+
+    rerender(
+      <ConfirmationCard
+        draft={{ type: 'payment', amount: 500, date: '2025-11-15', site: '' }}
+        today="2026-11-28"
+        onConfirm={vi.fn()}
+        onEdit={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(screen.getByText('15 नवंबर 2025')).toBeInTheDocument();
+
+    rerender(
+      <ConfirmationCard
+        draft={{ type: 'payment', amount: 500, date: '2026-11-28', site: '' }}
+        today="2026-11-28"
+        onConfirm={vi.fn()}
+        onEdit={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(screen.getByText('आज')).toBeInTheDocument();
+
+    rerender(
+      <ConfirmationCard
+        draft={{ type: 'payment', amount: 500, date: '2026-11-27', site: '' }}
+        today="2026-11-28"
+        onConfirm={vi.fn()}
+        onEdit={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(screen.getByText('कल')).toBeInTheDocument();
   });
 
   it('keeps voice queries and subsequent voice saves consistent after editing and deleting in History', async () => {

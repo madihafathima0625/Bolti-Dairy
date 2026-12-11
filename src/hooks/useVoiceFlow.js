@@ -48,6 +48,7 @@ import {
 } from '../lib/fullStatement';
 import * as speechInput from '../lib/speechInput';
 import * as speechOutput from '../lib/speechOutput';
+import { formatReadableHindiDate } from '../lib/localDate';
 import { t } from '../i18n';
 
 const VISIBLE_WARNINGS = new Set([
@@ -200,11 +201,7 @@ export function parseIntentFollowUp(text) {
  * Formats a YYYY-MM-DD date into natural Hindi for speech readback.
  */
 function formatDateForSpeech(dateStr, todayStr) {
-  if (!dateStr || dateStr === todayStr) return 'आज';
-  const [y, m, d] = todayStr.split('-').map(Number);
-  const yesterday = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
-  if (dateStr === yesterday) return 'कल';
-  return dateStr;
+  return formatReadableHindiDate(dateStr, todayStr);
 }
 
 /**

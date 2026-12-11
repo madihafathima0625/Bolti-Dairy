@@ -137,6 +137,7 @@ describe('Stage B — Picture-First UI', () => {
     render(
       <ConfirmationCard
         draft={{ type: 'work', amount: 600, date: '2026-11-28', site: '' }}
+        today="2026-11-30"
         readbackText={readbackText}
         onConfirm={vi.fn()}
         onEdit={vi.fn()}
@@ -149,7 +150,7 @@ describe('Stage B — Picture-First UI', () => {
     expect(screen.getByText('रकम')).toBeInTheDocument();
     expect(screen.getByTestId('confirmation-amount')).toHaveTextContent('₹600');
     expect(screen.getByText('तारीख़')).toBeInTheDocument();
-    expect(screen.getByText('2026-11-28')).toBeInTheDocument();
+    expect(screen.getByText('28 नवंबर')).toBeInTheDocument();
     expect(screen.getByText('साइट / ठेकेदार')).toBeInTheDocument();
     expect(screen.getByText('साइट नहीं बताई')).toBeInTheDocument();
     expect(screen.getByText('दर्ज कर दूँ?')).toBeInTheDocument();

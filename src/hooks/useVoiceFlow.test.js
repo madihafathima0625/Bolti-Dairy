@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createVoiceFlowController, buildQueryAnswer } from './useVoiceFlow';
+import { createVoiceFlowController, buildQueryAnswer, buildReadbackText } from './useVoiceFlow';
 import {
   createEntry,
   totalEarned,
@@ -2472,6 +2472,37 @@ describe('useVoiceFlow — Duplicate-Entry Protection (Milestone 4)', () => {
       type: 'payment',
       amount: 500,
       date: '2026-11-27',
+    });
+  });
+
+  it('formats non-today dates in speech readback as Hindi day+month (with year only when different)', () => {
+    const draft = { type: 'payment', amount: 500, date: '2026-11-15', site: '' };
+    const readback = buildReadbackText(draft, [], '2026-11-28');
+    expect(readback).toContain('15 नवंबर');
+    expect(readback).not.toContain('2026-11-15');
+
+    const prevYearReadback = buildReadbackText({ ...draft, date: '2025-11-15' }, [], '2026-11-28');
+    expect(prevYearReadback).toContain('15 नवंबर 2025');
+
+    expect(buildReadbackText({ ...draft, date: '2026-11-28' }, [], '2026-11-28')).toContain('आज');
+    expect(buildReadbackText({ ...draft, date: '2026-11-27' }, [], '2026-11-28')).toContain('कल');
+  });
+
+  it('speaks "15 नवंबर" for "15 तारीख को 500 मिले" while storing ISO date "2026-11-15"', async () => {
+    const { ctrl, speechOut } = setupDupTest();
+    await ctrl.handleTranscript('15 तारीख को 500 मिले');
+    expect(ctrl.getState().flowState).toBe('confirming');
+    expect(speechOut.speak).toHaveBeenLastCalledWith(
+      expect.stringContaining('15 नवंबर'),
+      { lang: 'hi-IN' }
+    );
+    expect(speechOut.speak.mock.lastCall[0]).not.toContain('2026-11-15');
+
+    await ctrl.handleTranscript('हाँ');
+    expect(loadEntries()[0]).toMatchObject({
+      type: 'payment',
+      amount: 500,
+      date: '2026-11-15',
     });
   });
 });

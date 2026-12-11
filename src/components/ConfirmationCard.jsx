@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import * as speechOutput from '../lib/speechOutput';
+import { formatReadableHindiDate, getLocalDateString } from '../lib/localDate';
 import { t } from '../i18n';
 import {
   WorkIcon,
@@ -20,6 +21,7 @@ export const ConfirmationCard = ({
   draft,
   warnings = [],
   readbackText = '',
+  today = getLocalDateString(),
   onConfirm,
   onEdit,
   onCancel,
@@ -56,17 +58,19 @@ export const ConfirmationCard = ({
     return t(`warning_${code}`);
   };
 
+  const displayDate = formatReadableHindiDate(draft.date, today);
+
   const handleRepeatSummary = async () => {
     const text =
       readbackText ||
       (draft.days !== undefined && draft.rate !== undefined
         ? t('readback_agreed_work', {
-          date: draft.date,
+          date: displayDate,
           days: draft.days,
           rate: formatRupee(draft.rate),
           amount: formatRupee(draft.amount),
         })
-        : `${t('confirm_field_type')}: ${t(confirmationTypeKey)}, ${t('confirm_field_amount')} ₹${formatRupee(draft.amount)}, ${t('confirm_field_date')} ${draft.date}, ${t('confirm_field_site')} ${draft.site || t('confirm_site_missing')}. ${t('confirm_readback_question')}`);
+        : `${t('confirm_field_type')}: ${t(confirmationTypeKey)}, ${t('confirm_field_amount')} ₹${formatRupee(draft.amount)}, ${t('confirm_field_date')} ${displayDate}, ${t('confirm_field_site')} ${draft.site || t('confirm_site_missing')}. ${t('confirm_readback_question')}`);
     const res = await speechOutput.speak(text, { lang: 'hi-IN' });
     if (res && !res.spoken && res.reason !== 'cancelled') {
       setSpokenFallback(text);
@@ -116,7 +120,7 @@ export const ConfirmationCard = ({
       <dl className="confirmation-details">
         <div className="confirmation-row">
           <dt>{t('confirm_field_date')}</dt>
-          <dd>{draft.date}</dd>
+          <dd>{displayDate}</dd>
         </div>
         <div className="confirmation-row">
           <dt>{t('confirm_field_site')}</dt>
