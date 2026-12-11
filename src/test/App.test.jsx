@@ -96,6 +96,42 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     await waitFor(() => expect(start).toHaveBeenCalled());
   });
 
+  it.each([false, true])(
+    'honors navigator.onLine=%s before starting voice recognition',
+    async (online) => {
+      const onlineDescriptor = Object.getOwnPropertyDescriptor(
+        window.navigator,
+        'onLine'
+      );
+      Object.defineProperty(window.navigator, 'onLine', {
+        configurable: true,
+        value: online,
+      });
+      vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
+      const start = vi.spyOn(speechInput, 'start').mockReturnValue(true);
+
+      try {
+        render(<App />);
+        fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
+        fireEvent.click(screen.getByTestId('global-mic-button'));
+
+        if (online) {
+          await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+          expect(screen.queryByText('बोलने के लिए इंटरनेट चाहिए। अभी टाइप करें।')).not.toBeInTheDocument();
+        } else {
+          expect(await screen.findByText('बोलने के लिए इंटरनेट चाहिए। अभी टाइप करें।')).toBeInTheDocument();
+          expect(start).not.toHaveBeenCalled();
+        }
+      } finally {
+        if (onlineDescriptor) {
+          Object.defineProperty(window.navigator, 'onLine', onlineDescriptor);
+        } else {
+          delete window.navigator.onLine;
+        }
+      }
+    }
+  );
+
   it('shows exact voice-selected History filters before speaking their total', async () => {
     const now = new Date();
     const today = [

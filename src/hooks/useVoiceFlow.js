@@ -1038,6 +1038,20 @@ export function createVoiceFlowController(deps = {}) {
     if (state.isSpeaking) {
       return false;
     }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      clearRestartTimer();
+      clearSessionSilenceTimer();
+      setState({
+        flowState: context === 'confirm' ? 'confirming' : 'error',
+        errorCode: 'network',
+        lastSpeechErrorCode: 'network',
+        errorText: t('error_voice_offline'),
+        showTypedFallback: true,
+        sessionActive: false,
+        interimText: '',
+      });
+      return false;
+    }
     if (!state.speechSupported) {
       setState({
         flowState: 'error',
