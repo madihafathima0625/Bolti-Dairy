@@ -938,4 +938,79 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
       'हिसाब वापस आया, पर फोन में सेव नहीं हुआ।'
     );
   });
+
+  it('keeps days, rate, amount and Home earned total after delete and undo through the UI flow', async () => {
+    saveEntries([
+      {
+        id: 'undo-agreed-1',
+        type: 'work',
+        days: 6,
+        rate: 500,
+        amount: 3000,
+        date: '2026-11-28',
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: '2026-11-28T10:00:00.000Z',
+      },
+    ]);
+
+    let handlers;
+    window.SpeechRecognition = vi.fn().mockImplementation(function () {
+      this.start = vi.fn();
+      this.abort = vi.fn();
+      this.stop = vi.fn();
+    });
+    vi.spyOn(speechInput, 'start').mockImplementation((opts) => {
+      handlers = opts;
+      return true;
+    });
+    vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
+
+    try {
+      render(<App />);
+      expect(screen.getByTestId('tile-earned')).toHaveTextContent('₹3,000');
+
+      fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
+      fireEvent.click(screen.getByRole('button', { name: 'साथी से बोलें' }));
+      await waitFor(() => expect(speechInput.start).toHaveBeenCalled());
+
+      await act(async () => {
+        await handlers.onFinal('आखिरी एंट्री हटाओ');
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('history-delete-confirm-undo-agreed-1')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        await handlers.onFinal('हाँ');
+      });
+      await waitFor(() => {
+        expect(loadEntries()).toHaveLength(0);
+        expect(screen.queryByTestId('history-row-undo-agreed-1')).not.toBeInTheDocument();
+      });
+
+      await act(async () => {
+        await handlers.onFinal('हाँ');
+      });
+      await waitFor(() => {
+        expect(loadEntries()).toHaveLength(1);
+        expect(screen.getByTestId('history-row-undo-agreed-1')).toBeInTheDocument();
+      });
+
+      expect(loadEntries()[0]).toMatchObject({
+        id: 'undo-agreed-1',
+        type: 'work',
+        days: 6,
+        rate: 500,
+        amount: 3000,
+      });
+      expect(screen.getByTestId('history-row-undo-agreed-1')).toHaveTextContent('6 दिन x ₹500');
+      expect(screen.getByTestId('history-row-undo-agreed-1')).toHaveTextContent('₹3,000');
+
+      fireEvent.click(screen.getByRole('button', { name: 'होम स्क्रीन' }));
+      expect(screen.getByTestId('tile-earned')).toHaveTextContent('₹3,000');
+    } finally {
+      delete window.SpeechRecognition;
+    }
+  });
 });
