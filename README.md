@@ -50,7 +50,7 @@ The goal is simple: give workers an accessible way to keep track of their own wo
 
 ## What it can do
 
-- Understands **Hindi, Hinglish, and English** phrasing for recording entries and asking questions, while **Hindi** is the only fully tested interface language (no other UI language is claimed as supported).
+- The rule-based parser (not an LLM) understands tested **Hindi, Hinglish, and English** phrases for recording entries and asking questions. Speech recognition is set to `hi-IN`; **Hindi** is the only fully tested interface language.
 - Parses natural amounts including `lakh`, `hazaar`, `k`, `डेढ़`, `ढाई`, compound Hindi words, and Devanagari digits, while keeping hours and calendar dates separate from money.
 - Answers **contractor-specific balances** (earned, received, pending, days worked) and matches contractor names across Hindi and English spellings (for example `"Sharma ji"` and `"शर्मा जी"`).
 - Guards against wrong-direction money entries (`"मैंने 200 दिए"` asks for clarification instead of saving as money received).
@@ -105,7 +105,7 @@ Bolti Diary uses transparent calculations:
 | Total Earned | Sum of recorded work earnings |
 | Total Received | Sum of payments and advances |
 | Pending Balance | Total Earned − Total Received |
-| Days Worked | Count of recorded workdays |
+| Days Worked | Agreed multi-day entries contribute their recorded days; ordinary work entries count distinct dates, with overlaps not double-counted |
 
 These calculations are intended to help workers understand their recorded wage information. The app does not guarantee payment or act as legal proof of employment or wages.
 
@@ -230,7 +230,7 @@ No real secrets or API credentials are required to run the current application.
 
 ## 🧪 Testing
 
-The project includes **511 automated tests across 15 files** using Vitest (running in jsdom with mocked Web Speech APIs).
+The project includes **707 automated tests across 21 files** using Vitest (running in jsdom with mocked Web Speech APIs).
 
 Run the test suite:
 
@@ -251,13 +251,19 @@ npm run build
 Bolti Diary is a working prototype. The following limitations are acknowledged:
 
 - Hindi is the only fully tested interface language, and no other language is claimed as supported.
-- Voice recognition uses the browser's speech service and needs an internet connection, while saved records stay on the device in `localStorage` and work without an internet connection.
+- Records are stored locally in the browser; offline app loading has not been tested.
+- Browser speech recognition needs an internet connection and browser support.
+- A Hindi text-to-speech voice must be installed for spoken output.
 - Browser speech recognition may process audio through the browser vendor's service.
 - Voice recognition accuracy may vary depending on pronunciation, background noise, and device.
 - Records are stored locally in the browser and are not encrypted.
 - Clearing browser data may remove locally stored records.
 - There is currently no cloud backup, account-based synchronization, or app lock.
-- Voice interaction is primarily designed around the Home screen.
+- JSON backup is manual; there is no automatic backup.
+- Manual delete cannot be undone in the app.
+- Restore is available but has been covered by automated tests only, not phone-tested.
+- The mic is available on Home, History, and Statement.
+- Manually tested on Android Chrome. Other browsers and devices are not tested.
 - Sharing uses the device or browser's native share options; it is not a dedicated WhatsApp integration.
 - Printing uses the browser's print dialog rather than a dedicated PDF-generation service.
 - The prototype has not been validated through large-scale real-world worker testing.
