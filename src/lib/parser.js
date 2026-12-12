@@ -953,18 +953,21 @@ export function parseUtterance(text, options = {}) {
   const hasAdvanceCue = /(?:^|\s)(एडवांस|एडवान्स|अग्रिम|पेशगी|उधार|advance|udhaar|udhar)(?=\s|$)/i.test(norm);
   const hasWorkCue = /(?:^|\s)(काम किया|काम के|काम का|काम की|काम पर गया|काम पर गई|काम पे गया|काम पे गई|काम करा|काम हुआ|दिहाडी|दिहाड़ी|दिहाड़ी|दिहाड़ी मिली|दिहाड़ी बन गई|दिहाड़ी बनी|दहाड़ी|दहाडी|दहाड़ी बनी|मजदूरी|मज़दूरी|हाजिरी|कमाई|कमाए|kamay|kamaya|kaam kiya|kam kiya|kaam ke|kaam ka|kaam ki|dihaadi|dihadi|mazdoori|majdoori|work|worked)(?=\s|$)/i.test(norm);
   const hasPaymentCue = /(?:^|\s)(मिले|मिला|मिली|दिए|दिया|दी|भुगतान|पैसे दिए|रुपये दिए|पेमेंट|payment|diya|diye|mila|mile|paid|received|got)(?=\s|$)/i.test(norm);
+  const hasWorkReceivedCue =
+    (hasWorkCue || /(?:^|\s)काम(?=\s|$)/i.test(norm)) &&
+    /(?:^|\s)(?:मिले|मिली|mile|mili)(?=\s|$)/i.test(norm);
 
   if (hasNegatedAction) {
     intent = 'unknown';
     needsClarification = 'intent_unclear';
+  } else if (hasWorkReceivedCue) {
+    intent = 'work';
   } else if (hasFirstPersonGiver) {
     intent = 'unknown';
     needsClarification = 'direction_unclear';
   } else if (hasAdvanceCue) {
     // Advance cue wins over payment cue
     intent = 'advance';
-  } else if (hasWorkCue && /(?:दिहाड़ी\s+मिली|दिहाडी\s+मिली|dihadi\s+(?:mili|mili)|dihari\s+mili)/i.test(norm)) {
-    intent = 'work';
   } else if (hasWorkCue && hasPaymentCue) {
     // Both work and payment cues present -> ambiguous!
     intent = 'ambiguous';

@@ -74,13 +74,14 @@ describe('financial safety triage', () => {
     expect(result.amount).not.toBe(8 * 600);
   });
 
-  it('1a. extracts the amount from "8 घंटे काम किया 600 मिले" without using hours as days', () => {
+  it('1a. resolves work and received cues while keeping hours separate from days', () => {
     const result = parseUtterance('8 घंटे काम किया 600 मिले', { today: TODAY });
+    expect(result.intent).toBe('work');
     expect(result.amount).toBe(600);
     expect(result.hours).toBe(8);
     expect(result.days).toBeNull();
     expect(result.rate).toBeNull();
-    expect(result.needsClarification).toBe('intent_ambiguous');
+    expect(result.needsClarification).toBe(false);
   });
 
   it('1b. extracts the amount from "8 घंटे के 600" without using hours as days', () => {

@@ -246,13 +246,43 @@ describe('Bolti Diary - Hindi Utterance Parser Module', () => {
       expect(res.needsClarification).toBe(false);
     });
 
-    it('flags ambiguous intent when both work and payment cues appear: "आज 8 घंटे काम किया, 700 रुपये मिले"', () => {
+    it.each([
+      'दिहाड़ी 350 रुपये मिले',
+      'दिहाड़ी मिली 350',
+      'आज की दिहाड़ी 350 मिली',
+      'दिहाड़ी बन गई 350',
+      'मज़दूरी 350 रुपये मिले',
+      'काम 350 मिले',
+    ])('treats wage/day-work phrases as work: "%s"', (phrase) => {
+      const res = parseUtterance(phrase, { today: '2026-11-28' });
+      expect(res).toMatchObject({
+        intent: 'work',
+        amount: 350,
+        needsClarification: false,
+      });
+    });
+
+    it.each([
+      ['500 मिले', 'payment', false],
+      ['शर्मा जी से 500 मिले', 'payment', false],
+      ['काम नहीं मिला', 'unknown', 'intent_unclear'],
+      ['मैंने 200 दिए', 'unknown', 'direction_unclear'],
+      ['500 एडवांस मिले', 'advance', false],
+    ])('preserves payment direction and negation for "%s"', (phrase, intent, clarification) => {
+      const res = parseUtterance(phrase, { today: '2026-11-28' });
+      expect(res.intent).toBe(intent);
+      expect(res.needsClarification).toBe(clarification);
+      if (intent === 'payment' || intent === 'advance') {
+        expect(res.amount).toBe(500);
+      }
+    });
+
+    it('resolves work and received cues to work while retaining hours: "आज 8 घंटे काम किया, 700 रुपये मिले"', () => {
       const res = parseUtterance('आज 8 घंटे काम किया, 700 रुपये मिले', { today: FIXED_TODAY });
-      expect(res.intent).toBe('ambiguous');
-      expect(res.needsClarification).toBe('intent_ambiguous');
-      // Hours 8 must NOT be treated as amount; amount must be null on clarification
+      expect(res.intent).toBe('work');
+      expect(res.needsClarification).toBe(false);
       expect(res.hours).toBe(8);
-      expect(res.amount).toBeNull();
+      expect(res.amount).toBe(700);
       expect(res.date).toBe('2026-11-28');
     });
 
@@ -725,11 +755,15 @@ describe('Bolti Diary - Hindi Utterance Parser Module', () => {
       expect(res.needsClarification).toBe(clarify);
     });
 
-    it.each([
-      'आज 500 मिले काम के',
-      'got 500 for work',
-    ])('flags mixed work+payment utterance "%s" as intent_ambiguous', (text) => {
-      const res = parseUtterance(text, { today: FIXED_TODAY });
+    it('resolves Hindi work and received cues to work', () => {
+      const res = parseUtterance('आज 500 मिले काम के', { today: FIXED_TODAY });
+      expect(res.intent).toBe('work');
+      expect(res.amount).toBe(500);
+      expect(res.needsClarification).toBe(false);
+    });
+
+    it('keeps mixed English work and payment wording ambiguous', () => {
+      const res = parseUtterance('got 500 for work', { today: FIXED_TODAY });
       expect(res.intent).toBe('ambiguous');
       expect(res.amount).toBeNull();
       expect(res.needsClarification).toBe('intent_ambiguous');

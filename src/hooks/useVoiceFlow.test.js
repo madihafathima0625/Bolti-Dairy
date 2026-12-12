@@ -125,7 +125,7 @@ describe('useVoiceFlow / createVoiceFlowController', () => {
 
   it('(c) ambiguous utterance -> clarifying, nothing saved', async () => {
     const { ctrl } = setup();
-    await ctrl.handleTranscript('आज काम किया और 300 रुपये मिले');
+    await ctrl.handleTranscript('आज काम किया और 300 रुपये दिए');
     const st = ctrl.getState();
     expect(st.flowState).toBe('clarifying');
     expect(st.clarification.reason).toBe('intent_ambiguous');
@@ -1740,7 +1740,7 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     const { ctrl, speechIn } = setupPartner();
 
     await ctrl.handleMicTap();
-    await speechIn.triggerFinal('आज काम किया और 300 रुपये मिले');
+    await speechIn.triggerFinal('आज काम किया और 300 रुपये दिए');
     expect(ctrl.getState().listenContext).toBe('clarify');
     expect(ctrl.getState().flowState).toBe('listening');
     expect(ctrl.getState().clarification.reason).toBe('intent_ambiguous');
