@@ -459,6 +459,21 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     expect(window.localStorage.getItem('bolti-diary:privacyNoticeSeen')).toBe('1');
   });
 
+  it('keeps the privacy footer in page content outside the mic dock with its speaker', () => {
+    vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
+
+    const privacyFooter = screen.getByTestId('privacy-footer');
+    const micDock = screen.getByTestId('global-mic-dock');
+
+    expect(screen.getByRole('main')).toContainElement(privacyFooter);
+    expect(micDock).not.toContainElement(privacyFooter);
+    expect(privacyFooter).toContainElement(
+      screen.getByRole('button', { name: 'गोपनीयता सूचना सुनें' })
+    );
+  });
+
   it('renders bottom navigation and switches tabs cleanly', () => {
     render(<App />);
     const sharedMic = screen.getByTestId('global-mic-button');

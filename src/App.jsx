@@ -786,12 +786,7 @@ export const App = () => {
             {renderHelpPanel()}
           </>
         )}
-      </main>
 
-      <footer className="app-footer">
-        <p className="local-only-footer" data-testid="local-only-notice">
-          {t('notice_local_only_backup')}
-        </p>
         {privacyNoticeSeen && (
           <div className="privacy-footer" data-testid="privacy-footer">
             <p>{t('privacy_mic_notice')}</p>
@@ -805,6 +800,12 @@ export const App = () => {
             </button>
           </div>
         )}
+      </main>
+
+      <footer className="app-footer">
+        <p className="local-only-footer" data-testid="local-only-notice">
+          {t('notice_local_only_backup')}
+        </p>
       </footer>
 
       <MicButton
