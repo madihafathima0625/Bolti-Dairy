@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Header } from './components/Header';
 import { MicButton, MicExamples } from './components/MicButton';
 import { FinancialSummary } from './components/FinancialSummary';
@@ -20,6 +20,7 @@ import {
 import { useVoiceFlow } from './hooks/useVoiceFlow';
 import { useSpeakOnTransition } from './hooks/useSpeakOnTransition';
 import { showAndSpeak } from './lib/showAndSpeak';
+import * as speechOutput from './lib/speechOutput';
 import {
   totalEarned,
   totalReceived,
@@ -50,6 +51,10 @@ function readPrivacyNoticeFlag() {
 
 export const App = () => {
   const [activeTab, setActiveTab] = useState('home');
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const visitedToursRef = useRef(new Set());
+  const tourSpeakingRef = useRef(false);
   const [historyType, setHistoryType] = useState('all');
   const [historySite, setHistorySite] = useState('');
   const [historyPeriod, setHistoryPeriod] = useState('all');
@@ -69,6 +74,11 @@ export const App = () => {
   const [voiceSelectedEntryId, setVoiceSelectedEntryId] = useState(null);
   const voiceRequestNonceRef = useRef(0);
   const voiceFlow = useVoiceFlow({
+    getRetryExample: () => t({
+      home: 'onboarding_home_example_1',
+      history: 'onboarding_history_example_1',
+      statement: 'onboarding_statement_example_1',
+    }[activeTabRef.current]),
     getHistoryFilters: () => historyFiltersRef.current,
     onNavigate: setActiveTab,
     onHistoryFilter: ({ type, site, period, dateRange }) => {
@@ -164,6 +174,10 @@ export const App = () => {
   };
 
   const handleUserActionCapture = (event) => {
+    if (tourSpeakingRef.current) {
+      tourSpeakingRef.current = false;
+      speechOutput.cancel();
+    }
     const result = prepareForUserAction(
       event.target,
       voiceFlow.interruptForUserAction
@@ -257,6 +271,52 @@ export const App = () => {
     });
   }
   useSpeakOnTransition(importantMessages);
+  const importantMessageSignature = JSON.stringify(importantMessages);
+
+  const tourKey = {
+    home: 'onboarding_home_tour',
+    history: 'onboarding_history_tour',
+    statement: 'onboarding_statement_tour',
+  }[activeTab];
+  const tourText = t(tourKey);
+  const tourExamples = {
+    home: [
+      t('onboarding_home_example_1'),
+      t('onboarding_home_example_2'),
+      t('onboarding_home_example_3'),
+    ],
+    history: [
+      t('onboarding_history_example_1'),
+      t('onboarding_history_example_2'),
+    ],
+    statement: [t('onboarding_statement_example_1')],
+  }[activeTab];
+
+  useEffect(() => {
+    if (visitedToursRef.current.has(activeTab)) return undefined;
+    visitedToursRef.current.add(activeTab);
+    if (
+      importantMessages.length > 0 ||
+      isSpeaking ||
+      noHindiVoice ||
+      !speechOutput.hasVoice()
+    ) {
+      return undefined;
+    }
+
+    let active = true;
+    tourSpeakingRef.current = true;
+    showAndSpeak(tourText).finally(() => {
+      if (active) tourSpeakingRef.current = false;
+    });
+    return () => {
+      active = false;
+      if (tourSpeakingRef.current) {
+        tourSpeakingRef.current = false;
+        speechOutput.cancel();
+      }
+    };
+  }, [activeTab, importantMessageSignature, importantMessages.length, isSpeaking, noHindiVoice, tourText]);
 
   const summary = {
     totalEarned: earned,
@@ -307,6 +367,24 @@ export const App = () => {
       )}
 
       <main className={`main-content ${activeTab === 'home' ? 'home-main-content' : ''}`}>
+        <section className="onboarding-card" aria-label={t('onboarding_examples_title')}>
+          <div className="onboarding-card-heading">
+            <h2>{t('onboarding_examples_title')}</h2>
+            {speechOutput.hasVoice() && (
+              <button
+                type="button"
+                className="speaker-icon-btn onboarding-replay-btn"
+                aria-label={t('onboarding_replay')}
+                onClick={() => showAndSpeak(t(tourKey))}
+              >
+                <SpeakerIcon size={18} />
+              </button>
+            )}
+          </div>
+          <ul>
+            {tourExamples.map((example) => <li key={example}>{example}</li>)}
+          </ul>
+        </section>
         {activeTab !== 'home' && errorBannerVisible && (
           <div className="error-banner" role="alert" data-testid="error-banner">
             <p>{errorBannerText}</p>

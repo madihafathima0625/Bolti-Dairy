@@ -191,6 +191,36 @@ html, body {
   gap: 12px;
 }
 
+.onboarding-card {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--card-bg);
+  padding: 10px 12px;
+}
+
+.onboarding-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  color: var(--deep-plum);
+}
+
+.onboarding-card-heading h2 {
+  font-size: 0.9rem;
+}
+
+.onboarding-card ul {
+  padding-left: 20px;
+  color: var(--text-main);
+  font-size: 0.86rem;
+}
+
+.onboarding-replay-btn {
+  flex: 0 0 auto;
+}
+
 /* Voice Recording Hero Section */
 .hero-voice-section {
   background: var(--card-bg);

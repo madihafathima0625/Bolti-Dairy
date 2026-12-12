@@ -457,6 +457,7 @@ export function createVoiceFlowController(deps = {}) {
     ? deps.echoDelayMs
     : SPEECH_RECOGNITION_ECHO_DELAY_MS;
   const onChange = deps.onChange || (() => {});
+  const getRetryExample = deps.getRetryExample || (() => t('onboarding_home_example_1'));
   const onNavigate = deps.onNavigate || (() => {});
   const onHistoryFilter = deps.onHistoryFilter || (() => {});
   const getHistoryFilters = deps.getHistoryFilters || (() => ({
@@ -497,6 +498,7 @@ export function createVoiceFlowController(deps = {}) {
   let restartTimer = null;
   let wakeLock = null;
   let wakeLockGeneration = 0;
+  let greetingInProgress = false;
 
   let state = {
     flowState: 'idle', // 'idle' | 'listening' | 'processing' | 'clarifying' | 'confirming' | 'answering' | 'saved' | 'error'
@@ -1028,7 +1030,9 @@ export function createVoiceFlowController(deps = {}) {
       errorText: '',
     });
     await speakAndMaybeListen(
-      t(offerTypedFallback ? 'typed_fallback_offer' : 'recognition_retry_example'),
+      offerTypedFallback
+        ? t('typed_fallback_offer')
+        : t('recognition_retry_example', { example: getRetryExample() }),
       { listenAfter: true, context }
     );
   }
@@ -1130,7 +1134,9 @@ export function createVoiceFlowController(deps = {}) {
 
           if (nextFailures === 1 || offerTypedFallback) {
             await speakAndMaybeListen(
-              t(offerTypedFallback ? 'typed_fallback_offer' : 'recognition_retry_example'),
+              offerTypedFallback
+                ? t('typed_fallback_offer')
+                : t('recognition_retry_example', { example: getRetryExample() }),
               { listenAfter: true, context }
             );
           } else if ((autoListen || state.sessionActive) && state.speechSupported && myEpoch === epoch) {
@@ -1191,6 +1197,24 @@ export function createVoiceFlowController(deps = {}) {
   }
 
   async function handleMicTap() {
+    if (greetingInProgress) {
+      greetingInProgress = false;
+      epoch += 1;
+      clearSessionSilenceTimer();
+      clearRestartTimer();
+      speechIn.abort();
+      speechOut.cancel();
+      setState({
+        isSpeaking: false,
+        speakingText: '',
+        flowState: 'idle',
+        sessionActive: true,
+      });
+      armSessionSilenceTimer();
+      startListening({ context: 'utterance' });
+      return;
+    }
+
     if (state.sessionActive || state.isSpeaking || state.flowState === 'listening') {
       stopConversation();
       return;
@@ -1201,10 +1225,15 @@ export function createVoiceFlowController(deps = {}) {
 
     if (!state.hasGreeted) {
       setState({ hasGreeted: true });
-      await speakAndMaybeListen(t('partner_greeting'), {
-        forceListen: true,
-        context: 'utterance',
-      });
+      greetingInProgress = true;
+      try {
+        await speakAndMaybeListen(t('partner_greeting'), {
+          forceListen: true,
+          context: 'utterance',
+        });
+      } finally {
+        greetingInProgress = false;
+      }
       return;
     }
 

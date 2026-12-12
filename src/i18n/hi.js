@@ -29,6 +29,17 @@ const hi = {
   mic_example_1: '"आज 550 रुपये की दिहाड़ी की"',
   mic_example_2: '"शर्मा जी ने 300 रुपये दिए"',
   mic_example_3: '"कितने पैसे बाकी हैं?"',
+  onboarding_examples_title: 'ऐसे बोलकर देखो',
+  onboarding_replay: 'उदाहरण सुनो',
+  onboarding_home_tour: 'होम पर कमाई और बाकी देखें। शर्मा जी के यहाँ छह दिन काम किया, रोज़ 500। शर्मा जी ने 500 दिए। शर्मा जी से कितना बाकी?',
+  onboarding_home_example_1: 'शर्मा जी के यहाँ छह दिन काम किया, रोज़ 500',
+  onboarding_home_example_2: 'शर्मा जी ने 500 दिए',
+  onboarding_home_example_3: 'शर्मा जी से कितना बाकी?',
+  onboarding_history_tour: 'इतिहास में एंट्री देखें या हटाएँ। आखिरी एंट्री हटाओ। शर्मा जी की एंट्री दिखाओ।',
+  onboarding_history_example_1: 'आखिरी एंट्री हटाओ',
+  onboarding_history_example_2: 'शर्मा जी की एंट्री दिखाओ',
+  onboarding_statement_tour: 'हिसाब दिखाओ।',
+  onboarding_statement_example_1: 'हिसाब दिखाओ',
   mic_tap_to_stop: 'फिर से टैप करें — रोकने के लिए',
   heard_text_label: 'ऐप ने यह सुना:',
   privacy_mic_notice: 'आवाज़ पहचानने के लिए आपका ब्राउज़र आपकी आवाज़ इंटरनेट पर भेज सकता है। आपका हिसाब सिर्फ़ इस फोन में रहता है।',
@@ -39,7 +50,7 @@ const hi = {
   type_input_placeholder: 'यहाँ टाइप करें…',
   type_input_send: 'भेजें',
   type_input_hint: 'आवाज़ नहीं? टाइप करके भी दर्ज कर सकते हैं।',
-  recognition_retry_example: 'समझ नहीं आया। कहें: आज 350 रुपये काम किया।',
+  recognition_retry_example: 'समझ नहीं आया। कहें: {example}',
   typed_fallback_offer: 'आवाज़ साफ़ नहीं समझी। नीचे टाइप करके भी दर्ज कर सकते हैं।',
 
   /* ── Confirmation card ───────────────────────────────────────── */
@@ -159,7 +170,7 @@ const hi = {
   debug_last_speech_error: 'आवाज़ की आख़िरी त्रुटि',
 
   /* ── Conversational partner mode ─────────────────────────────── */
-  partner_greeting: 'नमस्ते, बोलिए',
+  partner_greeting: 'नमस्ते! शर्मा जी के यहाँ छह दिन काम किया, रोज़ 500। शर्मा जी ने 500 दिए। शर्मा जी से कितना बाकी?',
   partner_speak_again: 'कोई बात नहीं, फिर आराम से बताइए',
   partner_action_done: 'ठीक है, बदलाव कर दिया।',
   partner_action_kept: 'ठीक है, कुछ नहीं बदला।',
