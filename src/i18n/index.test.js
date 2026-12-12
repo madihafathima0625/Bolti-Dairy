@@ -37,4 +37,18 @@ describe('Hindi translations', () => {
     expect(t(unknownKey)).toBe('समझ नहीं आया, फिर से बोलिए');
     expect(t(unknownKey)).not.toBe(unknownKey);
   });
+
+  it('uses एडवांस in user-facing advance strings', () => {
+    const advanceStrings = [
+      hi.confirm_title_advance,
+      hi.readback_advance,
+      hi.clarify_intent_unclear,
+      hi.clarify_btn_advance,
+      hi.type_advance,
+      hi.card_received_sub,
+    ];
+
+    expect(advanceStrings.join(' ')).not.toContain('पेशगी');
+    expect(advanceStrings.join(' ')).toContain('एडवांस');
+  });
 });

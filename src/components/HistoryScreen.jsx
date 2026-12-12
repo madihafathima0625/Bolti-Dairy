@@ -578,6 +578,7 @@ export const HistoryScreen = ({
       {editingEntry && (
         <EditEntryForm
           initialDraft={editingEntry}
+          autoFocus={!editingEntry.__fromVoiceEdit}
           onSave={(edited) => {
             onUpdateEntry(editingEntry.id, edited);
             setEditingEntry(null);

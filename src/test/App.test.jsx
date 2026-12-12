@@ -291,6 +291,44 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     expect(screen.getByTestId('tile-pending-amount')).toHaveTextContent('₹3,600');
   });
 
+  it('scrolls to and focuses the first field when a manual History edit opens', () => {
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scrollIntoView,
+    });
+
+    try {
+      saveEntries([
+        {
+          id: 'manual-edit-focus',
+          type: 'work',
+          amount: 500,
+          date: '2026-11-28',
+          createdAt: '2026-11-28T10:00:00.000Z',
+        },
+      ]);
+
+      render(<App />);
+      fireEvent.click(screen.getByRole('button', { name: 'काम का इतिहास' }));
+      fireEvent.click(screen.getByRole('button', { name: 'बदलें' }));
+
+      const firstField = document.getElementById('edit-type');
+      expect(scrollIntoView).toHaveBeenCalledOnce();
+      expect(document.activeElement).toBe(firstField);
+    } finally {
+      if (originalScrollIntoView) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+          configurable: true,
+          value: originalScrollIntoView,
+        });
+      } else {
+        delete HTMLElement.prototype.scrollIntoView;
+      }
+    }
+  });
+
   it('clears agreed days and rate when only the amount is edited', () => {
     saveEntries([
       {

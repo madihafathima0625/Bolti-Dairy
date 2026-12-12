@@ -44,7 +44,7 @@ const hi = {
   /* ── Confirmation card ───────────────────────────────────────── */
   confirm_title_work: 'काम दर्ज होगा',
   confirm_title_payment: 'भुगतान दर्ज होगा',
-  confirm_title_advance: 'पेशगी दर्ज होगी',
+  confirm_title_advance: 'एडवांस दर्ज होगा',
   confirm_btn_save: 'दर्ज करें',
   confirm_btn_edit: 'बदलें',
   confirm_btn_cancel: 'रद्द करें',
@@ -65,7 +65,7 @@ const hi = {
   readback_work_no_site: 'आपने {date} को ₹{amount} की मजदूरी की। क्या मैं इसे दर्ज कर दूँ?',
   readback_payment: '{site}ने आपको {date} को ₹{amount} दिए। क्या मैं इसे दर्ज कर दूँ?',
   readback_payment_no_site: '{date} को ₹{amount} का भुगतान मिला। क्या मैं इसे दर्ज कर दूँ?',
-  readback_advance: '{date} को ₹{amount} की पेशगी मिली। क्या मैं इसे दर्ज कर दूँ?',
+  readback_advance: '{date} को ₹{amount} का एडवांस मिला। क्या मैं इसे दर्ज कर दूँ?',
 
   /* ── After save ─────────────────────────────────────────────── */
   saved_work: 'दर्ज हो गया। बाकी राशि ₹{pending}।',
@@ -141,12 +141,12 @@ const hi = {
   history_agreed_details: '{days} दिन x ₹{rate}',
   confirm_agreed_details: '{days} दिन × ₹{rate}',
   full_statement_agreed_details: 'आपके दर्ज हिसाब में रोज़ की दरें दर्ज हैं: {rates} रुपये रोज़।',
-  clarify_intent_unclear: 'मैं समझा नहीं। कमाई, भुगतान या पेशगी — क्या दर्ज करें?',
+  clarify_intent_unclear: 'मैं समझा नहीं। कमाई, भुगतान या एडवांस — क्या दर्ज करें?',
   clarify_date_missing: 'तारीख़ समझ नहीं आई। आज या कल बताइए।',
   clarify_listen_again: 'फिर से बोलें',
   clarify_btn_work: 'कमाई',
   clarify_btn_payment: 'मिला पैसा',
-  clarify_btn_advance: 'पेशगी',
+  clarify_btn_advance: 'एडवांस',
   debug_voice_title: 'आवाज़ की जाँच',
   debug_last_interim: 'अधूरा वाक्य',
   debug_last_final: 'आख़िरी वाक्य',
@@ -241,13 +241,13 @@ const hi = {
   /* ── Entry type labels ───────────────────────────────────────── */
   type_work: 'मजदूरी',
   type_payment: 'भुगतान',
-  type_advance: 'पेशगी',
+  type_advance: 'एडवांस',
 
   /* ── Financial summary cards ────────────────────────────────── */
   card_earned_label: 'कुल कमाई',
   card_earned_sub: 'कुल काम की राशि',
   card_received_label: 'प्राप्त राशि',
-  card_received_sub: 'नकद + पेशगी',
+  card_received_sub: 'नकद + एडवांस',
   card_pending_label: 'बाकी राशि',
   card_pending_sub: 'लेना शेष',
   card_pending_sub_settled: 'हिसाब बराबर',

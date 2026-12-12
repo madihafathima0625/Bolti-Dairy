@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createEntry } from '../lib/ledger';
 import { useSpeakOnTransition } from '../hooks/useSpeakOnTransition';
 import { t } from '../i18n';
 
-export const EditEntryForm = ({ initialDraft, onSave, onCancel }) => {
+export const EditEntryForm = ({ initialDraft, onSave, onCancel, autoFocus = false }) => {
+  const formRef = useRef(null);
   const [type, setType] = useState(initialDraft?.type || 'work');
   const [amount, setAmount] = useState(
     initialDraft?.amount !== undefined && initialDraft?.amount !== null
@@ -35,6 +36,12 @@ export const EditEntryForm = ({ initialDraft, onSave, onCancel }) => {
   useSpeakOnTransition(validationError
     ? [{ id: 'edit-validation', text: spokenValidationError }]
     : []);
+
+  useEffect(() => {
+    if (!autoFocus || !formRef.current) return;
+    formRef.current.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    formRef.current.querySelector('select, input, textarea')?.focus();
+  }, [autoFocus]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -79,7 +86,7 @@ export const EditEntryForm = ({ initialDraft, onSave, onCancel }) => {
   };
 
   return (
-    <form className="edit-entry-form" onSubmit={handleSubmit} noValidate>
+    <form ref={formRef} className="edit-entry-form" onSubmit={handleSubmit} noValidate>
       <h2 className="edit-form-title">{t('edit_title')}</h2>
 
       <div className="form-field">
