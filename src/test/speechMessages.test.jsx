@@ -38,6 +38,24 @@ function validBackupEntries() {
 }
 
 describe('spoken important messages', () => {
+  it('speaks the privacy notice only when its speaker button is pressed', async () => {
+    const { calls, speak } = spyOnSpeech();
+    vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
+    const { rerender } = render(<App />);
+    const notice = screen.getByTestId('privacy-notice');
+    const visibleMessage = notice.querySelector('p').textContent;
+
+    expect(speak).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'गोपनीयता सूचना सुनें' }));
+
+    await waitFor(() => expect(speak).toHaveBeenCalledTimes(1));
+    expect(speak).toHaveBeenCalledWith(visibleMessage, { lang: 'hi-IN' });
+    expect(calls.lastIndexOf('abort')).toBeLessThan(calls.indexOf('speak'));
+
+    rerender(<App />);
+    expect(speak).toHaveBeenCalledTimes(1);
+  });
+
   it('speaks a mic error once after aborting recognition and keeps it visible on rerender', async () => {
     const { calls, speak } = spyOnSpeech();
     const speechError = new Error('synthesis unavailable');
@@ -378,6 +396,62 @@ describe('spoken important messages', () => {
     expect(onDeleteEntry).toHaveBeenCalledWith('manual-delete');
     expect(calls[0]).toBe('abort');
     expect(calls.indexOf('speak')).toBeGreaterThan(0);
+
+    rerender(
+      <HistoryScreen
+        entries={[entry]}
+        onUpdateEntry={vi.fn()}
+        onDeleteEntry={onDeleteEntry}
+        onImportEntries={vi.fn()}
+      />
+    );
+    expect(speak).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows and speaks the manual-delete result after entry-mic confirmation', async () => {
+    const { calls, speak } = spyOnSpeech();
+    const entry = {
+      id: 'entry-mic-delete',
+      type: 'work',
+      amount: 500,
+      date: '2026-11-28',
+      site: 'शर्मा जी',
+      note: '',
+      createdAt: '2026-11-28T10:00:00.000Z',
+    };
+    const onDeleteEntry = vi.fn();
+    let recognitionHandlers;
+    vi.spyOn(speechInput, 'start').mockImplementation((options) => {
+      recognitionHandlers = options;
+      return true;
+    });
+    const { rerender } = render(
+      <HistoryScreen
+        entries={[entry]}
+        onUpdateEntry={vi.fn()}
+        onDeleteEntry={onDeleteEntry}
+        onImportEntries={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'हटाएँ' }));
+    await waitFor(() => expect(speak).toHaveBeenCalledWith(
+      'क्या यह एंट्री मिटानी है?',
+      { lang: 'hi-IN' }
+    ));
+    speak.mockClear();
+    calls.length = 0;
+    fireEvent.click(screen.getByRole('button', { name: 'बोलकर जवाब दें' }));
+    await waitFor(() => expect(recognitionHandlers).toBeDefined());
+
+    await act(async () => recognitionHandlers.onFinal('हाँ'));
+
+    const visibleMessage = await screen.findByTestId('manual-delete-outcome');
+    expect(visibleMessage).toHaveTextContent('एंट्री मिट गई। इसे ऐप से वापस नहीं ला सकते।');
+    await waitFor(() => expect(speak).toHaveBeenCalledTimes(1));
+    expect(speak).toHaveBeenCalledWith(visibleMessage.textContent, { lang: 'hi-IN' });
+    expect(onDeleteEntry).toHaveBeenCalledWith('entry-mic-delete');
+    expect(calls.lastIndexOf('abort')).toBeLessThan(calls.indexOf('speak'));
 
     rerender(
       <HistoryScreen

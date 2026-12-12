@@ -299,6 +299,7 @@ export const HistoryScreen = ({
         setIsDeleteListening(false);
         if (parseConfirmation(transcript) === 'yes') {
           onDeleteEntry(confirmDeleteId);
+          setDeleteOutcomeText(t('history_manual_delete_done'));
         }
         setConfirmDeleteId(null);
       },

@@ -349,6 +349,14 @@ export const App = () => {
                 <p>{t('privacy_mic_notice')}</p>
                 <button
                   type="button"
+                  className="speaker-icon-btn"
+                  aria-label={t('privacy_notice_speak')}
+                  onClick={() => showAndSpeak(t('privacy_mic_notice'))}
+                >
+                  <SpeakerIcon size={18} />
+                </button>
+                <button
+                  type="button"
                   className="action-btn btn-primary"
                   onClick={dismissPrivacyNotice}
                 >
