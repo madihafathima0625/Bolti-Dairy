@@ -1,7 +1,8 @@
 import { StrictMode } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
+import { render } from './testUtils';
 import * as speechOutput from '../lib/speechOutput';
 import * as speechInput from '../lib/speechInput';
 import { parseUtterance } from '../lib/parser';
@@ -105,7 +106,6 @@ describe('spoken onboarding', () => {
     await waitFor(() => {
       expect(speechOutput.speak.mock.calls.map(([text]) => text)).toEqual(homeTourLines);
     });
-    fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
     const welcomeStart = speechOutput.speak.mock.calls.length;
     fireEvent.click(screen.getByTestId('global-mic-button'));
 

@@ -1,6 +1,7 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render } from './testUtils';
 import { FinancialSummary } from '../components/FinancialSummary';
 import { ConfirmationCard } from '../components/ConfirmationCard';
 import { MicButton } from '../components/MicButton';

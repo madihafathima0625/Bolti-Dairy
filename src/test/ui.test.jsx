@@ -1,8 +1,9 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { join, resolve } from 'node:path';
 import { readFileSync, readdirSync } from 'node:fs';
 import App from '../App';
+import { render } from './testUtils';
 import * as speechOutput from '../lib/speechOutput';
 import { clearMemoryStore, saveEntries } from '../lib/storage';
 import { AppErrorBoundary } from '../main';
