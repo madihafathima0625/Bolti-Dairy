@@ -85,6 +85,52 @@ afterEach(() => {
 });
 
 describe('BD unresolved parser and financial characterizations', () => {
+  it('BD-038 and BD-065 support only the requested work synonyms', () => {
+    for (const phrase of ['मज़दूरी 500', 'कमाए 500', 'kamay 500', 'kamaya 500']) {
+      const result = parseUtterance(phrase, { today: TODAY });
+      expect(result.intent).toBe('work');
+      expect(result.amount).toBe(500);
+    }
+    expect(parseUtterance('दिहाड़ी बन गई', { today: TODAY }).intent).toBe('work');
+    expect(parseUtterance('दहाड़ी बनी', { today: TODAY }).intent).toBe('work');
+  });
+
+  it('BD-038 keeps दिहाड़ी मिली as work and not payment', () => {
+    const result = parseUtterance('दिहाड़ी मिली', { today: TODAY });
+    expect(result.intent).toBe('work');
+  });
+
+  it('BD-039 and BD-065 support yesterday and earning synonyms safely', () => {
+    expect(parseUtterance('कल 500 मिले', { today: TODAY })).toMatchObject({
+      intent: 'payment',
+      amount: 500,
+      date: '2026-11-27',
+    });
+  });
+
+  it('BD-111 recognizes the requested Home navigation synonyms', async () => {
+    const visited = [];
+    const entry = makeEntry({ id: 'nav-entry', amount: 500 });
+    let storedEntries = [entry];
+    const storage = {
+      loadEntries: () => [...storedEntries],
+      saveEntries: vi.fn((entries) => { storedEntries = [...entries]; return true; }),
+      isPersistent: () => true,
+    };
+    const speechInput = { isSupported: () => true, start: vi.fn(() => true), stop: vi.fn(), abort: vi.fn() };
+    const speechOutput = { isSupported: () => true, hasVoice: () => true, speak: vi.fn().mockResolvedValue({ spoken: true }), cancel: vi.fn() };
+    const controller = createVoiceFlowController({
+      speechInput, speechOutput, storage,
+      getToday: () => TODAY,
+      onNavigate: (screen) => visited.push(screen),
+      autoListen: false,
+    });
+    controllers.push(controller);
+    for (const phrase of ['होम पर जाओ', 'होम पर चलो', 'होम स्क्रीन']) {
+      await controller.handleTranscript(phrase);
+    }
+    expect(visited).toEqual(['home', 'home', 'home']);
+  });
   it('BD-005 separates 8 hours from 600 rupees', () => {
     const result = parseUtterance('8 घंटे काम किया 600 रुपये', { today: TODAY });
     expect(result).toMatchObject({ intent: 'work', amount: 600, hours: 8 });
@@ -328,7 +374,7 @@ describe('BD storage, UI, history and deployment characterizations', () => {
 
   it('BD-194 README test count and offline limitations match the approved wording', () => {
     const text = readFileSync(resolve(process.cwd(), 'README.md'), 'utf8');
-    expect(text).toContain('707 automated tests across 21 files');
+    expect(text).toContain('740 automated tests across 22 files');
     expect(text).toContain('offline app loading has not been tested');
     expect(text).toContain('rule-based parser');
   });

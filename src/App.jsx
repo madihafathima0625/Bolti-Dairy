@@ -66,6 +66,7 @@ export const App = () => {
   const [statementDateRange, setStatementDateRange] = useState(null);
   const [voiceDeleteId, setVoiceDeleteId] = useState(null);
   const [voiceEditRequest, setVoiceEditRequest] = useState(null);
+  const [voiceSelectedEntryId, setVoiceSelectedEntryId] = useState(null);
   const voiceRequestNonceRef = useRef(0);
   const voiceFlow = useVoiceFlow({
     getHistoryFilters: () => historyFiltersRef.current,
@@ -91,6 +92,7 @@ export const App = () => {
       setVoiceEditRequest({ id, changes, nonce: voiceRequestNonceRef.current });
     },
     onVoiceEditEnd: () => setVoiceEditRequest(null),
+    onHistorySelection: (id) => setVoiceSelectedEntryId(id),
   });
   const showVoiceDebug =
     typeof window !== 'undefined' &&
@@ -566,6 +568,7 @@ export const App = () => {
             voiceDeleteId={voiceDeleteId}
             voiceEditRequest={voiceEditRequest}
             onClearVoiceEditRequest={() => setVoiceEditRequest(null)}
+            voiceSelectedEntryId={voiceSelectedEntryId}
           />
         )}
 

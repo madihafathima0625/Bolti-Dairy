@@ -379,7 +379,7 @@ describe('spoken important messages', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'हटाएँ' }));
     await waitFor(() => expect(speak).toHaveBeenCalledWith(
-      'क्या यह एंट्री मिटानी है?',
+      expect.stringMatching(/500.*28 नवंबर|28 नवंबर.*500/),
       { lang: 'hi-IN' }
     ));
     speak.mockClear();
@@ -436,7 +436,7 @@ describe('spoken important messages', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'हटाएँ' }));
     await waitFor(() => expect(speak).toHaveBeenCalledWith(
-      'क्या यह एंट्री मिटानी है?',
+      expect.stringMatching(/500.*28 नवंबर|28 नवंबर.*500/),
       { lang: 'hi-IN' }
     ));
     speak.mockClear();

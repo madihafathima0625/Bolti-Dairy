@@ -288,7 +288,7 @@ describe('HistoryScreen', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'हटाएँ' })[0]);
 
-    expect(screen.getByText('क्या यह एंट्री मिटानी है?')).toBeInTheDocument();
+    expect(screen.getByTestId('history-delete-confirm-e1')).toHaveTextContent('क्या यह एंट्री मिटानी है?');
     expect(screen.getByTestId('history-delete-confirm-e1')).toHaveTextContent('काम');
     expect(screen.getByTestId('history-delete-confirm-e1')).toHaveTextContent('₹500');
     expect(screen.getByTestId('history-delete-confirm-e1')).toHaveTextContent('28 नवंबर');
@@ -306,6 +306,59 @@ describe('HistoryScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'हाँ, मिटाओ' }));
     expect(onDelete).toHaveBeenCalledWith('e1');
     expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the entry in manual and entry-mic delete confirmation', async () => {
+    vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
+    const { rerender } = render(
+      <HistoryScreen
+        entries={[
+          { id: 'e1', type: 'work', amount: 500, date: '2026-11-15', site: 'शर्मा जी', createdAt: '2026-11-15T10:00:00.000Z' },
+        ]}
+        onUpdateEntry={vi.fn()}
+        onDeleteEntry={vi.fn()}
+        onImportEntries={vi.fn()}
+        voiceDeleteId={null}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'हटाएँ' }));
+    const confirmPanel = screen.getByTestId('history-delete-confirm-e1');
+    expect(confirmPanel).toHaveTextContent('15 नवंबर');
+    expect(confirmPanel).toHaveTextContent('500');
+    expect(speechOutput.speak).toHaveBeenCalledWith(
+      expect.stringMatching(/500.*15 नवंबर|15 नवंबर.*500/),
+      { lang: 'hi-IN' }
+    );
+
+    rerender(
+      <HistoryScreen
+        entries={[
+          { id: 'e1', type: 'work', amount: 500, date: '2026-11-15', site: 'शर्मा जी', createdAt: '2026-11-15T10:00:00.000Z' },
+        ]}
+        onUpdateEntry={vi.fn()}
+        onDeleteEntry={vi.fn()}
+        onImportEntries={vi.fn()}
+        voiceDeleteId={{ id: 'e1', nonce: 1 }}
+      />
+    );
+    expect(screen.getByTestId('history-delete-confirm-e1')).toHaveTextContent('15 नवंबर');
+  });
+
+  it('highlights and scrolls a voice-selected History row', () => {
+    const scrollSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
+    render(
+      <HistoryScreen
+        entries={makeEntries()}
+        onUpdateEntry={vi.fn()}
+        onDeleteEntry={vi.fn()}
+        onImportEntries={vi.fn()}
+        voiceSelectedEntryId="e2"
+      />
+    );
+
+    expect(screen.getByTestId('history-row-e2')).toHaveClass('history-row-card--voice-selected');
   });
 
   it.each([
@@ -331,9 +384,12 @@ describe('HistoryScreen', () => {
     );
 
     fireEvent.click(screen.getAllByRole('button', { name: 'हटाएँ' })[0]);
-    expect(speakSpy).toHaveBeenCalledWith('क्या यह एंट्री मिटानी है?', {
+    expect(speakSpy).toHaveBeenCalledWith(
+      expect.stringContaining('500'),
+      {
       lang: 'hi-IN',
-    });
+      }
+    );
     fireEvent.click(screen.getByRole('button', { name: 'बोलकर जवाब दें' }));
     expect(speechInput.start).toHaveBeenCalledWith(
       expect.objectContaining({ lang: 'hi-IN' })

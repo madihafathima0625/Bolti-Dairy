@@ -68,6 +68,7 @@ export const HistoryScreen = ({
   voiceDeleteId = null,
   voiceEditRequest = null,
   onClearVoiceEditRequest,
+  voiceSelectedEntryId = null,
 }) => {
   const [editingEntry, setEditingEntry] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
@@ -125,6 +126,23 @@ export const HistoryScreen = ({
   }, [entries, effectiveType, effectiveSite, effectivePeriod, effectiveDateRange]);
 
   const groups = groupEntriesByDate(filteredEntries);
+  const getDeleteConfirmText = (entry) => {
+    const type = entry.type === 'work'
+      ? t('history_type_work')
+      : entry.type === 'payment'
+        ? t('history_type_payment')
+        : t('history_type_advance');
+    return t('history_delete_confirm_q', {
+      type,
+      date: formatReadableHindiDate(entry.date),
+      amount: formatRupee(entry.amount),
+    });
+  };
+  useEffect(() => {
+    if (!voiceSelectedEntryId) return;
+    const row = document.querySelector(`[data-testid="history-row-${CSS.escape(voiceSelectedEntryId)}"]`);
+    row?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  }, [voiceSelectedEntryId]);
   const importantMessages = [];
   if (pendingImport) {
     importantMessages.push({
@@ -163,12 +181,16 @@ export const HistoryScreen = ({
     setDeleteVoiceMessage('');
     setIsDeleteListening(false);
     keepDeleteButtonRef.current?.focus();
+    const confirmingEntry = entriesRef.current.find((entry) => entry.id === confirmDeleteId);
+    const confirmText = confirmingEntry
+      ? getDeleteConfirmText(confirmingEntry)
+      : t('history_delete_confirm_q', { type: t('history_type_work'), date: '', amount: '' });
     if (suppressDeletePromptRef.current) {
       suppressDeletePromptRef.current = false;
       setDeleteSpeechPlaying(false);
     } else {
       setDeleteSpeechPlaying(true);
-      speechOutput.speak(t('history_delete_confirm_q'), { lang: 'hi-IN' }).finally(() => {
+      speechOutput.speak(confirmText, { lang: 'hi-IN' }).finally(() => {
         setDeleteSpeechPlaying(false);
       });
     }
@@ -185,7 +207,6 @@ export const HistoryScreen = ({
 
   useEffect(() => {
     if (voiceDeleteId?.id) {
-      suppressDeletePromptRef.current = true;
       setConfirmDeleteId(voiceDeleteId.id);
     } else {
       setConfirmDeleteId(null);
@@ -634,7 +655,7 @@ export const HistoryScreen = ({
                   return (
                     <article
                       key={item.id}
-                      className="history-row-card"
+                      className={`history-row-card${voiceSelectedEntryId === item.id ? ' history-row-card--voice-selected' : ''}`}
                       data-testid={`history-row-${item.id}`}
                     >
                       <div className="history-row-top">
@@ -682,7 +703,7 @@ export const HistoryScreen = ({
                             <div><dt>{t('confirm_field_site')}</dt><dd>{item.site || t('confirm_site_missing')}</dd></div>
                           </dl>
                           <p className="history-delete-question" id={`history-delete-title-${item.id}`}>
-                            {t('history_delete_confirm_q')}
+                            {getDeleteConfirmText(item)}
                           </p>
                           <div className="history-delete-actions">
                             <button

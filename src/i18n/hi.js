@@ -295,7 +295,7 @@ const hi = {
   history_type_advance: 'एडवांस',
   history_btn_edit: 'बदलें',
   history_btn_delete: 'हटाएँ',
-  history_delete_confirm_q: 'क्या यह एंट्री मिटानी है?',
+  history_delete_confirm_q: '{type} एंट्री: {date} को ₹{amount}। क्या यह एंट्री मिटानी है?',
   history_delete_confirm_yes: 'हाँ, मिटाओ',
   history_delete_confirm_no: 'नहीं, रखो',
   history_delete_voice_btn: 'बोलकर जवाब दें',

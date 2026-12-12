@@ -132,7 +132,7 @@ function numberToHindiWords(value) {
 function getNavigationCommand(text) {
   const norm = normalize(text);
   if (/(?:काम\s+किया|मजदूरी|रुपये|रुपए|दिए|मिले|एडवांस)/.test(norm)) return null;
-  if (/^(?:होम|घर|होम दिखाओ|होम पे चलो|होम पर चलो|मुख्य स्क्रीन)$/i.test(norm) || /होम\s+(?:खोल|दिख|चल)/i.test(norm)) return 'home';
+  if (/^(?:होम|घर|होम दिखाओ|होम पे चलो|होम पर चलो|होम पर जाओ|होम स्क्रीन|मुख्य स्क्रीन)$/i.test(norm) || /होम\s+(?:खोल|दिख|चल|जाओ)/i.test(norm)) return 'home';
   if (/^(?:हिस्ट्री दिखाओ|इतिहास दिखाओ|इतिहास खोलो|इतिहास)$/i.test(norm) || /(?:इतिहास|हिस्ट्री)\s+(?:खोल|दिख|देख)/i.test(norm)) return 'history';
   if (/^(?:स्टेटमेंट दिखाओ|हिसाब पर्ची दिखाओ|हिसाब पर्ची खोलो|स्टेटमेंट|हिसाब पर्ची)$/i.test(norm) || /(?:हिसाब\s+पर्ची|स्टेटमेंट)\s+(?:खोल|दिख|देख)/i.test(norm)) return 'statement';
   return null;
@@ -471,6 +471,7 @@ export function createVoiceFlowController(deps = {}) {
   const onVoiceDeleteEnd = deps.onVoiceDeleteEnd || (() => {});
   const onVoiceEditRequest = deps.onVoiceEditRequest || (() => {});
   const onVoiceEditEnd = deps.onVoiceEditEnd || (() => {});
+  const onHistorySelection = deps.onHistorySelection || (() => {});
 
   const speechSupported = speechIn.isSupported();
   const initialEntries = storageApi.loadEntries();
@@ -1341,6 +1342,7 @@ export function createVoiceFlowController(deps = {}) {
       const pending = pendingHistorySelection;
       pendingHistorySelection = null;
       selectedHistoryEntry = entry;
+      onHistorySelection(entry.id);
       if (pending.kind) {
         await beginHistoryAction(pending.kind, entry, pending.changes);
       } else {
@@ -1632,6 +1634,7 @@ export function createVoiceFlowController(deps = {}) {
 
         const entry = matches[0];
         selectedHistoryEntry = entry;
+        onHistorySelection(entry.id);
         if (actionKind) {
           await beginHistoryAction(actionKind, entry, changes);
         } else {

@@ -1357,6 +1357,11 @@ html, body {
   gap: 8px;
 }
 
+.history-row-card--voice-selected {
+  border-color: var(--primary);
+  border-width: 3px;
+}
+
 .history-row-top {
   display: flex;
   align-items: center;
