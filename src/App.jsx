@@ -1,6 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Header } from './components/Header';
-import { MicButton, MicExamples } from './components/MicButton';
+import { MicButton } from './components/MicButton';
 import { FinancialSummary } from './components/FinancialSummary';
 import { RecentActivity } from './components/RecentActivity';
 import { BottomNav } from './components/BottomNav';
@@ -73,6 +73,9 @@ export const App = () => {
   const [activeTab, setActiveTab] = useState('home');
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
+  const visitedHelpTabsRef = useRef(new Set(['home']));
+  const previousHelpTabRef = useRef(activeTab);
+  const [helpOpenTab, setHelpOpenTab] = useState('home');
   const visitedToursRef = useRef(new Set());
   const tourSpeakingRef = useRef(false);
   const tourSequenceRef = useRef(0);
@@ -141,6 +144,19 @@ export const App = () => {
   const [seenGuide, setSeenGuide] = useState(() => readSeenGuideFlag());
   const [privacyNoticeSeen, setPrivacyNoticeSeen] = useState(() => readPrivacyNoticeFlag());
   const [showPrivacyNotice, setShowPrivacyNotice] = useState(() => !readPrivacyNoticeFlag());
+  const [dismissedNoticeIds, setDismissedNoticeIds] = useState(() => new Set());
+  const [historyNotice, setHistoryNotice] = useState(null);
+
+  useEffect(() => {
+    if (previousHelpTabRef.current === activeTab) return;
+    previousHelpTabRef.current = activeTab;
+    if (visitedHelpTabsRef.current.has(activeTab)) {
+      setHelpOpenTab(null);
+    } else {
+      visitedHelpTabsRef.current.add(activeTab);
+      setHelpOpenTab(activeTab);
+    }
+  }, [activeTab]);
 
   const handleDismissGuide = () => {
     setSeenGuide(true);
@@ -203,6 +219,10 @@ export const App = () => {
     }
     setActiveTab(nextTab);
   };
+
+  const handleHistoryNoticeChange = useCallback((notice) => {
+    setHistoryNotice(notice);
+  }, []);
 
   const handleUserActionCapture = (event) => {
     if (tourTimerRef.current !== null) {
@@ -305,6 +325,129 @@ export const App = () => {
   }
   useSpeakOnTransition(importantMessages);
   const importantMessageSignature = JSON.stringify(importantMessages);
+  const noticeCandidates = [];
+  if (errorBannerVisible && errorBannerText) {
+    noticeCandidates.push({
+      id: `error:${voiceFlow.errorCode || errorBannerText}:${errorBannerText}`,
+      text: errorBannerText,
+      speechText: errorSpeechText,
+      type: 'error',
+      testId: 'error-banner',
+    });
+  }
+  if (activeTab === 'history' && historyNotice?.type === 'error') {
+    noticeCandidates.push(historyNotice);
+  }
+  if (storageDataWarningKey) {
+    noticeCandidates.push({
+      id: `storage:${storageDataWarningKey}:${storageDataWarningText}`,
+      text: storageDataWarningText,
+      speechText: storageDataWarningText,
+      type: 'warning',
+      role: 'alert',
+      testId: 'storage-data-warning',
+    });
+  } else if (!persistent) {
+    noticeCandidates.push({
+      id: 'storage:not-persistent',
+      text: t('notice_not_persistent'),
+      speechText: t('notice_not_persistent'),
+      type: 'warning',
+      testId: 'storage-notice',
+    });
+  }
+  if (activeTab === 'history' && historyNotice && historyNotice.type !== 'error') {
+    noticeCandidates.push(historyNotice);
+  }
+  if (activeTab !== 'home' && answerText === t('history_voice_deleted')) {
+    noticeCandidates.push({
+      id: `outcome:voice-delete:${answerText}`,
+      text: answerText,
+      speechText: answerText,
+      type: 'outcome',
+      testId: 'voice-delete-answer',
+    });
+  }
+  if (showPrivacyNotice) {
+    noticeCandidates.push({
+      id: 'privacy:mic-notice',
+      text: t('privacy_mic_notice'),
+      speechText: t('privacy_mic_notice'),
+      type: 'privacy',
+      testId: 'privacy-notice',
+    });
+  }
+  if (noHindiVoice) {
+    noticeCandidates.push({
+      id: 'warning:no-hindi-voice',
+      text: t('notice_no_hindi_voice'),
+      speechText: t('notice_no_hindi_voice'),
+      type: 'warning',
+      testId: 'hindi-voice-notice',
+    });
+  }
+  const activeNoticeIds = JSON.stringify(noticeCandidates.map(({ id }) => id));
+  useEffect(() => {
+    const activeIds = new Set(JSON.parse(activeNoticeIds));
+    setDismissedNoticeIds((current) => {
+      const next = new Set([...current].filter((id) => activeIds.has(id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [activeNoticeIds]);
+  const visibleNotice = noticeCandidates.find(({ id }) => !dismissedNoticeIds.has(id));
+
+  const renderHelpPanel = () => {
+    const isOpen = helpOpenTab === activeTab;
+    return (
+      <section className="tab-help-panel" aria-label={t('onboarding_examples_title')}>
+        <button
+          type="button"
+          className="help-toggle-btn"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? `tab-help-content-${activeTab}` : undefined}
+          onClick={() => setHelpOpenTab(isOpen ? null : activeTab)}
+        >
+          <span className="help-toggle-icon" aria-hidden="true">?</span>
+          <span>{t('help_toggle')}</span>
+        </button>
+        {isOpen && (
+          <div className="onboarding-card" id={`tab-help-content-${activeTab}`}>
+            <div className="onboarding-card-heading">
+              <h2>{t('onboarding_examples_title')}</h2>
+              {speechOutput.hasVoice() && (
+                <button
+                  type="button"
+                  className="speaker-icon-btn onboarding-replay-btn"
+                  aria-label={t('onboarding_replay')}
+                  onClick={() => void speakSequence(tourLines, tourSequenceRef, tourSpeakingRef)}
+                >
+                  <SpeakerIcon size={18} />
+                </button>
+              )}
+            </div>
+            {activeTab === 'home' && (
+              <p className="onboarding-tab-tip">{t('onboarding_home_intro')}</p>
+            )}
+            {activeTab === 'home' && (
+              <div className="voice-helper-card">
+                <p className="voice-examples">
+                  {t('mic_examples_intro')} {t('mic_example_1')} • {t('mic_example_2')} • {t('mic_example_3')}
+                </p>
+              </div>
+            )}
+            <div className="onboarding-example-list">
+              {tourExamples.map(({ label, example }) => (
+                <article className="onboarding-example-card" key={`${label}:${example}`}>
+                  <strong>{label}</strong>
+                  <p>{example}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+    );
+  };
 
   const exampleCard = (labelKey, exampleKey) => ({
     label: t(labelKey),
@@ -389,73 +532,42 @@ export const App = () => {
         </details>
       )}
 
-      {!persistent && (
-        <div className="notice-banner notice-amber no-print" role="status">
-          <span>{t('notice_not_persistent')}</span>
-        </div>
-      )}
-
-      {storageStatus?.corrupt || storageStatus?.droppedInvalidCount > 0 ? (
-        <div className="notice-banner notice-amber no-print" role="alert" data-testid="storage-data-warning">
-          <span>{storageDataWarningText}</span>
-        </div>
-      ) : null}
-
-      <p className="privacy-footer" data-testid="local-only-notice">
-        {t('notice_local_only_backup')}
-      </p>
-
-      {noHindiVoice && (
-        <div className="notice-banner notice-amber no-print" role="status">
-          <span>{t('notice_no_hindi_voice')}</span>
+      {visibleNotice && (
+        <div
+          className={`notice-slot-item notice-${visibleNotice.type} no-print`}
+          role={visibleNotice.role || (visibleNotice.type === 'error' ? 'alert' : 'status')}
+          data-testid={visibleNotice.testId}
+        >
+          <p>{visibleNotice.text}</p>
+          <button
+            type="button"
+            className="speaker-icon-btn"
+            aria-label={t(visibleNotice.type === 'privacy'
+              ? 'privacy_notice_speak'
+              : 'error_replay_speak')}
+            onClick={() => showAndSpeak(visibleNotice.speechText || visibleNotice.text)}
+          >
+            <SpeakerIcon size={18} />
+          </button>
+          <button
+            type="button"
+            className="notice-dismiss-btn"
+            onClick={() => {
+              setDismissedNoticeIds((current) => new Set(current).add(visibleNotice.id));
+              if (visibleNotice.type === 'privacy') dismissPrivacyNotice();
+            }}
+          >
+            {t(visibleNotice.type === 'privacy'
+              ? 'privacy_notice_dismiss'
+              : 'notice_dismiss')}
+          </button>
         </div>
       )}
 
       <main className={`main-content ${activeTab === 'home' ? 'home-main-content' : ''}`}>
-        <section className="onboarding-card" aria-label={t('onboarding_examples_title')}>
-          <div className="onboarding-card-heading">
-            <h2>{t('onboarding_examples_title')}</h2>
-            {speechOutput.hasVoice() && (
-              <button
-                type="button"
-                className="speaker-icon-btn onboarding-replay-btn"
-                aria-label={t('onboarding_replay')}
-                onClick={() => void speakSequence(tourLines, tourSequenceRef, tourSpeakingRef)}
-              >
-                <SpeakerIcon size={18} />
-              </button>
-            )}
-          </div>
-          <div className="onboarding-example-list">
-            {tourExamples.map(({ label, example }) => (
-              <article className="onboarding-example-card" key={`${label}:${example}`}>
-                <strong>{label}</strong>
-                <p>{example}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-        {activeTab !== 'home' && errorBannerVisible && (
-          <div className="error-banner" role="alert" data-testid="error-banner">
-            <p>{errorBannerText}</p>
-            {errorSpeechText && (
-              <button
-                type="button"
-                className="speaker-icon-btn"
-                aria-label={t('error_replay_speak')}
-                onClick={() => showAndSpeak(errorSpeechText)}
-              >
-                <SpeakerIcon size={18} />
-              </button>
-            )}
-          </div>
+        {activeTab === 'home' && (
+          <FinancialSummary summary={summary} pendingInfo={pendingInfo} />
         )}
-        {activeTab !== 'home' &&
-          answerText === t('history_voice_deleted') && (
-            <div className="answer-card" role="status" data-testid="voice-delete-answer">
-              <p className="answer-text">{answerText}</p>
-            </div>
-          )}
         {isSpeaking && speakingText && (
           <div className="interim-transcript-box" role="status" aria-live="polite" data-testid="speaking-text">
             {speakingText}
@@ -474,51 +586,6 @@ export const App = () => {
 
         {activeTab === 'home' && (
           <>
-            {showPrivacyNotice && (
-              <aside className="privacy-notice" role="status" data-testid="privacy-notice">
-                <p>{t('privacy_mic_notice')}</p>
-                <button
-                  type="button"
-                  className="speaker-icon-btn"
-                  aria-label={t('privacy_notice_speak')}
-                  onClick={() => showAndSpeak(t('privacy_mic_notice'))}
-                >
-                  <SpeakerIcon size={18} />
-                </button>
-                <button
-                  type="button"
-                  className="action-btn btn-primary"
-                  onClick={dismissPrivacyNotice}
-                >
-                  {t('privacy_notice_dismiss')}
-                </button>
-              </aside>
-            )}
-            {privacyNoticeSeen && (
-              <p className="privacy-footer" data-testid="privacy-footer">
-                {t('privacy_mic_notice')}
-              </p>
-            )}
-            {entries.length === 0 && !seenGuide && (
-              <PictureGuide onDismiss={handleDismissGuide} />
-            )}
-
-            {errorText && activeTab === 'home' && (
-              <div className="error-banner" role="alert" data-testid="error-banner">
-                <p>{errorText}</p>
-                {errorSpeechText && (
-                  <button
-                    type="button"
-                    className="speaker-icon-btn"
-                    aria-label={t('error_replay_speak')}
-                    onClick={() => showAndSpeak(errorSpeechText)}
-                  >
-                    <SpeakerIcon size={18} />
-                  </button>
-                )}
-              </div>
-            )}
-
             {showTypedFallback && (
               <div className="typed-fallback-wrapper">
                 <p className="typed-fallback-hint">{t('type_input_hint')}</p>
@@ -620,9 +687,8 @@ export const App = () => {
               />
             )}
 
-            <FinancialSummary summary={summary} pendingInfo={pendingInfo} />
-            <MicExamples />
-
+            <RecentActivity records={entries} />
+            {renderHelpPanel()}
             <section className="quick-ask-section" aria-label={t('quick_ask_title')}>
               <h2 className="section-title">{t('quick_ask_title')}</h2>
               <button
@@ -675,43 +741,71 @@ export const App = () => {
               </div>
             </section>
 
-            <RecentActivity records={entries} />
+            {entries.length === 0 && !seenGuide && (
+              <PictureGuide onDismiss={handleDismissGuide} />
+            )}
           </>
         )}
 
         {activeTab === 'history' && (
-          <HistoryScreen
-            entries={entries}
-            onUpdateEntry={handleUpdateEntry}
-            onDeleteEntry={handleDeleteEntry}
-            onImportEntries={handleImportEntries}
-            selectedType={historyType}
-            onSelectedTypeChange={setHistoryType}
-            selectedSite={historySite}
-            onSelectedSiteChange={setHistorySite}
-            selectedPeriod={historyPeriod}
-            onSelectedPeriodChange={setHistoryPeriod}
-            selectedDateRange={historyDateRange}
-            onSelectedDateRangeChange={setHistoryDateRange}
-            voiceDeleteId={voiceDeleteId}
-            voiceEditRequest={voiceEditRequest}
-            onClearVoiceEditRequest={() => setVoiceEditRequest(null)}
-            voiceSelectedEntryId={voiceSelectedEntryId}
-          />
+          <>
+            <HistoryScreen
+              entries={entries}
+              onUpdateEntry={handleUpdateEntry}
+              onDeleteEntry={handleDeleteEntry}
+              onImportEntries={handleImportEntries}
+              selectedType={historyType}
+              onSelectedTypeChange={setHistoryType}
+              selectedSite={historySite}
+              onSelectedSiteChange={setHistorySite}
+              selectedPeriod={historyPeriod}
+              onSelectedPeriodChange={setHistoryPeriod}
+              selectedDateRange={historyDateRange}
+              onSelectedDateRangeChange={setHistoryDateRange}
+              voiceDeleteId={voiceDeleteId}
+              voiceEditRequest={voiceEditRequest}
+              onClearVoiceEditRequest={() => setVoiceEditRequest(null)}
+              voiceSelectedEntryId={voiceSelectedEntryId}
+              onNoticeChange={handleHistoryNoticeChange}
+            />
+            {renderHelpPanel()}
+          </>
         )}
 
         {activeTab === 'statement' && (
-          <StatementScreen
-            entries={entries}
-            selectedSite={statementSite}
-            onSelectedSiteChange={setStatementSite}
-            selectedPeriod={statementPeriod}
-            onSelectedPeriodChange={setStatementPeriod}
-            selectedDateRange={statementDateRange}
-            onSelectedDateRangeChange={setStatementDateRange}
-          />
+          <>
+            <StatementScreen
+              entries={entries}
+              selectedSite={statementSite}
+              onSelectedSiteChange={setStatementSite}
+              selectedPeriod={statementPeriod}
+              onSelectedPeriodChange={setStatementPeriod}
+              selectedDateRange={statementDateRange}
+              onSelectedDateRangeChange={setStatementDateRange}
+            />
+            {renderHelpPanel()}
+          </>
         )}
       </main>
+
+      <footer className="app-footer">
+        <p className="local-only-footer" data-testid="local-only-notice">
+          {t('notice_local_only_backup')}
+        </p>
+        {privacyNoticeSeen && (
+          <div className="privacy-footer" data-testid="privacy-footer">
+            <p>{t('privacy_mic_notice')}</p>
+            <button
+              type="button"
+              className="speaker-icon-btn"
+              aria-label={t('privacy_notice_speak')}
+              onClick={() => showAndSpeak(t('privacy_mic_notice'))}
+            >
+              <SpeakerIcon size={18} />
+            </button>
+          </div>
+        )}
+      </footer>
 
       <MicButton
         variant="floating"

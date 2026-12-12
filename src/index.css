@@ -188,7 +188,43 @@ html, body {
 }
 
 .home-main-content {
-  gap: 12px;
+  gap: 10px;
+  padding-top: 10px;
+}
+
+.tab-help-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.help-toggle-btn {
+  min-height: 40px;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-full);
+  background: var(--card-bg);
+  color: var(--deep-plum);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.help-toggle-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid currentColor;
+  font-size: 0.9rem;
+  line-height: 1;
 }
 
 .onboarding-card {
@@ -209,6 +245,12 @@ html, body {
 
 .onboarding-card-heading h2 {
   font-size: 0.9rem;
+}
+
+.onboarding-tab-tip {
+  margin-bottom: 6px;
+  color: var(--text-muted);
+  font-size: 0.82rem;
 }
 
 .onboarding-example-list {
@@ -373,23 +415,39 @@ html, body {
   gap: 8px;
 }
 
-.privacy-notice {
-  background: var(--amber-tint);
-  border: 2px solid var(--border-color);
-  border-radius: var(--radius-md);
-  padding: 12px;
-  color: var(--text-main);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  line-height: 1.45;
-}
-
 .privacy-footer {
-  font-size: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0.7rem;
   color: var(--text-muted);
   line-height: 1.35;
   text-align: center;
+}
+
+.privacy-footer p {
+  min-width: 0;
+}
+
+.app-footer {
+  flex: 0 0 auto;
+  padding: 3px 12px 7px;
+  background: var(--bg-primary);
+}
+
+.local-only-footer {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.app-footer .speaker-icon-btn {
+  min-width: 36px;
+  min-height: 36px;
+  width: 36px;
+  height: 36px;
 }
 
 .quick-ask-secondary {
@@ -968,6 +1026,64 @@ html, body {
   font-size: 0.85rem;
   font-weight: 500;
   border-bottom: 1px solid var(--border-color);
+}
+
+.notice-slot-item {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--amber-tint);
+  color: var(--amber-text);
+}
+
+.notice-slot-item p {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.76rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.notice-slot-item .speaker-icon-btn {
+  min-width: 40px;
+  min-height: 40px;
+  width: 40px;
+  height: 40px;
+}
+
+.notice-slot-item.notice-error {
+  background: var(--pink-tint);
+  color: var(--deep-plum);
+  border-bottom-color: var(--primary-plum);
+}
+
+.notice-slot-item.notice-privacy {
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border-bottom: 0;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.notice-slot-item.notice-privacy p {
+  font-size: 0.7rem;
+}
+
+.notice-dismiss-btn {
+  min-height: 40px;
+  padding: 4px 8px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+  color: inherit;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
 .notice-amber {
@@ -1723,6 +1839,8 @@ html, body {
   .bottom-nav,
   .floating-mic-dock,
   .app-header,
+  .app-footer,
+  .tab-help-panel,
   .notice-banner,
   .error-banner,
   .hero-voice-section,

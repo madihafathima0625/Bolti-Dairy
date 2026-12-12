@@ -69,6 +69,7 @@ export const HistoryScreen = ({
   voiceEditRequest = null,
   onClearVoiceEditRequest,
   voiceSelectedEntryId = null,
+  onNoticeChange,
 }) => {
   const [editingEntry, setEditingEntry] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
@@ -160,6 +161,36 @@ export const HistoryScreen = ({
     importantMessages.push({ id: 'manual-delete-outcome', text: deleteOutcomeText });
   }
   useSpeakOnTransition(importantMessages);
+  useEffect(() => {
+    let notice = null;
+    if (importError) {
+      notice = {
+        id: `restore-error:${importError}`,
+        text: importError,
+        speechText: importError,
+        type: 'error',
+        testId: 'import-error',
+      };
+    } else if (importSuccess) {
+      notice = {
+        id: `restore-success:${importSuccess}`,
+        text: importSuccess,
+        speechText: importSuccess,
+        type: 'outcome',
+        testId: 'import-success',
+      };
+    } else if (deleteOutcomeText) {
+      notice = {
+        id: `delete-outcome:${deleteOutcomeText}`,
+        text: deleteOutcomeText,
+        speechText: deleteOutcomeText,
+        type: 'outcome',
+        testId: 'manual-delete-outcome',
+      };
+    }
+    onNoticeChange?.(notice);
+    return () => onNoticeChange?.(null);
+  }, [deleteOutcomeText, importError, importSuccess, onNoticeChange]);
 
   const resetDeleteTimer = () => {
     if (deleteTimeoutRef.current !== null) {
@@ -531,19 +562,17 @@ export const HistoryScreen = ({
         <p className="tile-spoken-fallback" role="status">{backupSpeechFallback}</p>
       )}
 
-      {importError && (
+      {!onNoticeChange && importError && (
         <div className="error-banner" role="alert" data-testid="import-error">
           <p>{importError}</p>
         </div>
       )}
-
-      {importSuccess && (
+      {!onNoticeChange && importSuccess && (
         <div className="answer-card" role="status" data-testid="import-success">
           <p className="answer-text">{importSuccess}</p>
         </div>
       )}
-
-      {deleteOutcomeText && (
+      {!onNoticeChange && deleteOutcomeText && (
         <p className="tile-spoken-fallback" role="status" data-testid="manual-delete-outcome">
           {deleteOutcomeText}
         </p>

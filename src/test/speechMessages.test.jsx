@@ -58,6 +58,7 @@ describe('spoken important messages', () => {
 
   it('speaks a mic error once after aborting recognition and keeps it visible on rerender', async () => {
     const { calls, speak } = spyOnSpeech();
+    speak.mockResolvedValue({ spoken: true });
     const speechError = new Error('synthesis unavailable');
     const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
     let recognitionHandlers;
@@ -80,7 +81,7 @@ describe('spoken important messages', () => {
     });
     await act(async () => recognitionHandlers.onError('mic_denied'));
 
-    const visibleMessage = screen.getByTestId('error-banner').textContent;
+    const visibleMessage = screen.getByTestId('error-banner').querySelector('p').textContent;
     await waitFor(() => {
       expect(speak).toHaveBeenCalledTimes(1);
       expect(errorLog).toHaveBeenCalledWith(

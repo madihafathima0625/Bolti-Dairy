@@ -34,6 +34,7 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
   });
 
   it('warns when corrupt or invalid stored entries are encountered', () => {
+    vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
     window.localStorage.setItem('bolti-diary:v1', 'not-json');
     const { unmount } = render(<App />);
     expect(screen.getByTestId('storage-data-warning')).toHaveTextContent(
@@ -53,6 +54,7 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
   });
 
   it('shows the storage warning when browser storage is blocked', () => {
+    vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('SecurityError');
     });
@@ -64,13 +66,100 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     )).toBeInTheDocument();
   });
 
-  it('renders the shared floating microphone and collapsible examples', () => {
+  it('renders the shared floating microphone and unified collapsible help', () => {
     render(<App />);
     expect(screen.getByTestId('global-mic-button')).toBeInTheDocument();
-    const toggle = screen.getByRole('button', { name: 'उदाहरण' });
+    const toggle = screen.getByRole('button', { name: 'मदद' });
+    expect(screen.queryByRole('button', { name: 'उदाहरण' })).not.toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/उदा\. बोलें:/)).toBeInTheDocument();
+  });
+
+  it('opens help on a tab’s first visit and collapses it when returning', () => {
+    render(<App />);
+    const helpButton = screen.getByRole('button', { name: 'मदद' });
+
+    expect(helpButton).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByLabelText('काम का इतिहास'));
+    expect(screen.getByRole('button', { name: 'मदद' })).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByLabelText('होम स्क्रीन'));
+
+    expect(screen.getByRole('button', { name: 'मदद' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('कमाई के लिए ऐसा कुछ कहिए:')).not.toBeInTheDocument();
+  });
+
+  it('keeps Home totals, recent activity and help in the requested order', () => {
+    render(<App />);
+    const main = screen.getByRole('main');
+    const directChildren = [...main.children];
+    const summaryIndex = directChildren.findIndex((child) =>
+      child.classList.contains('financial-summary-section')
+    );
+    const activityIndex = directChildren.findIndex((child) =>
+      child.classList.contains('activity-section')
+    );
+    const helpIndex = directChildren.findIndex((child) =>
+      child.classList.contains('tab-help-panel')
+    );
+
+    expect(summaryIndex).toBeGreaterThanOrEqual(0);
+    expect(summaryIndex).toBeLessThan(activityIndex);
+    expect(activityIndex).toBeLessThan(helpIndex);
+  });
+
+  it('shows only the storage warning when storage and privacy notices are both active', () => {
+    vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
+    window.localStorage.setItem('bolti-diary:v1', 'not-json');
+    render(<App />);
+
+    expect(screen.getByTestId('storage-data-warning')).toBeInTheDocument();
+    expect(screen.queryByTestId('privacy-notice')).not.toBeInTheDocument();
+    expect(document.querySelectorAll('.notice-slot-item')).toHaveLength(1);
+  });
+
+  it('gives an active error priority over storage and privacy warnings', () => {
+    window.localStorage.setItem('bolti-diary:v1', 'not-json');
+    vi.spyOn(speechInput, 'isSupported').mockReturnValue(false);
+    render(<App />);
+
+    expect(screen.getByTestId('error-banner')).toBeInTheDocument();
+    expect(screen.queryByTestId('storage-data-warning')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('privacy-notice')).not.toBeInTheDocument();
+    expect(document.querySelectorAll('.notice-slot-item')).toHaveLength(1);
+  });
+
+  it('keeps a dismissed warning hidden while its condition remains active', () => {
+    vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
+    window.localStorage.setItem('bolti-diary:v1', 'not-json');
+    const { rerender } = render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'बंद करें' }));
+    expect(screen.queryByTestId('storage-data-warning')).not.toBeInTheDocument();
+    rerender(<App />);
+
+    expect(screen.queryByTestId('storage-data-warning')).not.toBeInTheDocument();
+  });
+
+  it('keeps the replay button inside the help panel and speaks its examples', async () => {
+    const speak = vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
+    vi.spyOn(speechOutput, 'hasVoice').mockReturnValue(true);
+    vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
+    render(<App />);
+
+    await waitFor(() => expect(speak).toHaveBeenCalledTimes(5));
+    speak.mockClear();
+    const helpButton = screen.getByRole('button', { name: 'मदद' });
+    fireEvent.click(helpButton);
+    expect(screen.queryByRole('button', { name: 'उदाहरण सुनो' })).not.toBeInTheDocument();
+    fireEvent.click(helpButton);
+    fireEvent.click(screen.getByRole('button', { name: 'उदाहरण सुनो' }));
+
+    await waitFor(() => expect(speak).toHaveBeenCalled());
+    expect(speak.mock.calls.some(([text]) => text.includes('पाँच सौ'))).toBe(true);
   });
 
   it('explains the typed fallback when speech input is unavailable outside Home', () => {
@@ -361,6 +450,7 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
   });
 
   it('shows and remembers the first-mic privacy notice', () => {
+    vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
     render(<App />);
     expect(screen.getByTestId('privacy-notice')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
@@ -942,6 +1032,7 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
   });
 
   it('shows restore success and no warning when localStorage works', async () => {
+    vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
     const restoredEntries = [
       {
         id: 'restore-ok-1',
@@ -983,6 +1074,7 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
   });
 
   it('shows the not-saved warning when localStorage fails during restore', async () => {
+    vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
     const restoredEntries = [
       {
         id: 'restore-fail-1',
@@ -1022,7 +1114,7 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'हाँ, वापस लाएँ' }));
 
     expect(screen.queryByTestId('import-success')).not.toBeInTheDocument();
-    expect(screen.getByTestId('import-error')).toHaveTextContent(
+    expect(await screen.findByTestId('import-error')).toHaveTextContent(
       'हिसाब वापस आया, पर फोन में सेव नहीं हुआ।'
     );
   });
