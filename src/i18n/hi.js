@@ -11,11 +11,7 @@
 const hi = {
   /* ── App shell ──────────────────────────────────────────────── */
   app_name: 'बोलती डायरी',
-  app_tagline: 'आपका काम। आपकी कमाई। आपकी आवाज़।',
-  cover_step_speak: 'बोलिए',
-  cover_step_listen: 'सुनिए',
-  cover_step_confirm: 'पक्का कीजिए',
-  cover_start: 'शुरू करें',
+  app_tagline: 'आपका काम • आपकी कमाई • आपकी आवाज़',
   lang_badge: 'हिंदी',
   nav_home: 'होम',
   nav_history: 'इतिहास',

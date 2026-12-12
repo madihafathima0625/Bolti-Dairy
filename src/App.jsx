@@ -16,8 +16,6 @@ import {
   AdvanceIcon,
   PendingIcon,
   SpeakerIcon,
-  MicSvgIcon,
-  CheckIcon,
 } from './components/Icons';
 import { useVoiceFlow } from './hooks/useVoiceFlow';
 import { useSpeakOnTransition } from './hooks/useSpeakOnTransition';
@@ -144,7 +142,6 @@ export const App = () => {
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('debug') === '1';
   const [seenGuide, setSeenGuide] = useState(() => readSeenGuideFlag());
-  const [showCover, setShowCover] = useState(true);
   const [privacyNoticeSeen, setPrivacyNoticeSeen] = useState(() => readPrivacyNoticeFlag());
   const [showPrivacyNotice, setShowPrivacyNotice] = useState(() => !readPrivacyNoticeFlag());
   const [dismissedNoticeIds, setDismissedNoticeIds] = useState(() => new Set());
@@ -326,7 +323,7 @@ export const App = () => {
       text: storageDataWarningText,
     });
   }
-  useSpeakOnTransition(showCover ? [] : importantMessages);
+  useSpeakOnTransition(importantMessages);
   const importantMessageSignature = JSON.stringify(importantMessages);
   const noticeCandidates = [];
   if (errorBannerVisible && errorBannerText) {
@@ -480,7 +477,6 @@ export const App = () => {
   const tourLineSignature = JSON.stringify(tourLines);
 
   useEffect(() => {
-    if (showCover) return undefined;
     if (visitedToursRef.current.has(activeTab)) return undefined;
     if (
       importantMessages.length > 0 ||
@@ -508,73 +504,13 @@ export const App = () => {
       }
       cancelSequence(tourSequenceRef, tourSpeakingRef);
     };
-  }, [activeTab, importantMessageSignature, importantMessages.length, isSpeaking, noHindiVoice, showCover, tourLineSignature]);
+  }, [activeTab, importantMessageSignature, importantMessages.length, isSpeaking, noHindiVoice, tourLineSignature]);
 
   const summary = {
     totalEarned: earned,
     amountReceived: received,
     pendingAmount: pendingInfo.rawAmount,
   };
-
-  const startAppFromCover = () => {
-    dismissPrivacyNotice();
-    setShowCover(false);
-  };
-
-  if (showCover) {
-    return (
-      <div className="cover-page" lang="hi" data-testid="cover-page">
-        <div className="cover-brand">
-          <div className="cover-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
-              <path d="M6 6h10" />
-              <path d="M6 10h7" />
-              <path d="M15 14v4" />
-              <path d="M18 12v8" />
-            </svg>
-          </div>
-          <h1>{t('app_name')}</h1>
-          <p>{t('app_tagline')}</p>
-        </div>
-
-        <ol className="cover-steps">
-          <li>
-            <MicSvgIcon size={30} />
-            <span>{t('cover_step_speak')}</span>
-          </li>
-          <li>
-            <SpeakerIcon size={30} />
-            <span>{t('cover_step_listen')}</span>
-          </li>
-          <li>
-            <CheckIcon size={30} />
-            <span>{t('cover_step_confirm')}</span>
-          </li>
-        </ol>
-
-        <div className="cover-privacy" data-testid="cover-privacy-notice">
-          <p>{t('privacy_mic_notice')}</p>
-          <button
-            type="button"
-            className="speaker-icon-btn"
-            aria-label={t('privacy_notice_speak')}
-            onClick={() => showAndSpeak(t('privacy_mic_notice'))}
-          >
-            <SpeakerIcon size={18} />
-          </button>
-        </div>
-
-        <button
-          type="button"
-          className="cover-start-btn"
-          onClick={startAppFromCover}
-        >
-          {t('cover_start')}
-        </button>
-      </div>
-    );
-  }
 
   return (
     <div className="app-container" lang="hi" onClickCapture={handleUserActionCapture}>
@@ -851,9 +787,6 @@ export const App = () => {
           </>
         )}
 
-        <p className="local-only-footer" data-testid="local-only-notice">
-          {t('notice_local_only_backup')}
-        </p>
         {privacyNoticeSeen && (
           <div className="privacy-footer" data-testid="privacy-footer">
             <p>{t('privacy_mic_notice')}</p>
@@ -869,8 +802,14 @@ export const App = () => {
         )}
       </main>
 
+      <footer className="app-footer">
+        <p className="local-only-footer" data-testid="local-only-notice">
+          {t('notice_local_only_backup')}
+        </p>
+      </footer>
+
       <MicButton
-        variant="nav"
+        variant="floating"
         flowState={flowState}
         isSpeaking={isSpeaking}
         speakingText={speakingText}

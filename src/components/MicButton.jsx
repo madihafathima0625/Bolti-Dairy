@@ -27,17 +27,17 @@ export const MicButton = ({
     labelText = t('mic_processing');
   }
 
-  if (variant === 'nav') {
+  if (variant === 'floating') {
     const accessibleLabel = speechSupported
       ? labelText
       : t('mic_unavailable');
 
     return (
-      <div className="nav-mic-dock" data-testid="global-mic-dock">
+      <div className="floating-mic-dock" data-testid="global-mic-dock">
         <div className={`mic-pulse-ring ${isListening || isSpeaking ? 'is-listening' : ''}`}>
           <button
             type="button"
-            className={`main-mic-button nav-mic-button ${isListening || isSpeaking ? 'is-listening' : ''} ${isProcessing ? 'is-processing' : ''}`}
+            className={`main-mic-button floating-mic-button ${isListening || isSpeaking ? 'is-listening' : ''} ${isProcessing ? 'is-processing' : ''}`}
             onClick={onMicClick}
             disabled={disabled || isProcessing || !speechSupported}
             aria-label={accessibleLabel}

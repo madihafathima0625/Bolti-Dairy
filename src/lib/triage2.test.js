@@ -374,7 +374,7 @@ describe('BD storage, UI, history and deployment characterizations', () => {
 
   it('BD-194 README test count and offline limitations match the approved wording', () => {
     const text = readFileSync(resolve(process.cwd(), 'README.md'), 'utf8');
-    expect(text).toContain('776 automated tests across 23 files');
+    expect(text).toContain('740 automated tests across 22 files');
     expect(text).toContain('offline app loading has not been tested');
     expect(text).toContain('rule-based parser');
   });

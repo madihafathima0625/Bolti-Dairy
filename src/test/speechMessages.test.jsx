@@ -1,7 +1,6 @@
-import { screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
-import { render, renderWithoutStarting } from './testUtils';
 import { EditEntryForm } from '../components/EditEntryForm';
 import { HistoryScreen } from '../components/HistoryScreen';
 import { createVoiceFlowController } from '../hooks/useVoiceFlow';
@@ -42,8 +41,8 @@ describe('spoken important messages', () => {
   it('speaks the privacy notice only when its speaker button is pressed', async () => {
     const { calls, speak } = spyOnSpeech();
     vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
-    const { rerender } = renderWithoutStarting(<App />);
-    const notice = screen.getByTestId('cover-privacy-notice');
+    const { rerender } = render(<App />);
+    const notice = screen.getByTestId('privacy-notice');
     const visibleMessage = notice.querySelector('p').textContent;
 
     expect(speak).not.toHaveBeenCalled();
@@ -70,6 +69,7 @@ describe('spoken important messages', () => {
     });
 
     const { rerender } = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
     fireEvent.click(screen.getByTestId('global-mic-button'));
     await waitFor(() => expect(recognitionHandlers).toBeDefined());
 
@@ -332,6 +332,7 @@ describe('spoken important messages', () => {
     });
 
     const { rerender } = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
     fireEvent.click(screen.getByRole('button', { name: 'साथी से बोलें' }));
     await waitFor(() => expect(recognitionHandlers).toBeDefined());
 
