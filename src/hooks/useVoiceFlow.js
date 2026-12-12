@@ -457,6 +457,7 @@ export function createVoiceFlowController(deps = {}) {
     ? deps.echoDelayMs
     : SPEECH_RECOGNITION_ECHO_DELAY_MS;
   const onChange = deps.onChange || (() => {});
+  const getWelcomeLines = deps.getWelcomeLines || (() => [t('partner_greeting')]);
   const getRetryExample = deps.getRetryExample || (() => t('onboarding_home_example_1'));
   const onNavigate = deps.onNavigate || (() => {});
   const onHistoryFilter = deps.onHistoryFilter || (() => {});
@@ -1226,11 +1227,21 @@ export function createVoiceFlowController(deps = {}) {
     if (!state.hasGreeted) {
       setState({ hasGreeted: true });
       greetingInProgress = true;
+      const greetingEpoch = epoch;
+      const welcomeLines = getWelcomeLines();
       try {
-        await speakAndMaybeListen(t('partner_greeting'), {
-          forceListen: true,
-          context: 'utterance',
-        });
+        for (let index = 0; index < welcomeLines.length; index += 1) {
+          if (greetingEpoch !== epoch) return;
+          await speakAndMaybeListen(welcomeLines[index], {
+            forceListen: index === welcomeLines.length - 1,
+            context: 'utterance',
+          });
+          if (greetingEpoch !== epoch) return;
+        }
+        if (welcomeLines.length === 0 && greetingEpoch === epoch) {
+          armSessionSilenceTimer();
+          startListening({ context: 'utterance' });
+        }
       } finally {
         greetingInProgress = false;
       }

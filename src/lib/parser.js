@@ -198,15 +198,26 @@ export function parseAgreedWorkDetails(text) {
   }
 
   let rate = null;
-  const explicitRateMatch =
-    /(?:^|\s)(\d+|एक|दो|तीन|चार|पांच|पाँच|छह|सात|आठ|नौ|दस|ek|do|teen|char|chaar|panch|paanch|six|seven|eight|nine|ten)\s*(?:रोज़|रोज|daily|per\s+day|roz)\b|(?:रोज़|रोज|daily|per\s+day|roz|दिन\s+का|din\s+ka)\s*(\d+|एक|दो|तीन|चार|पांच|पाँच|छह|सात|आठ|नौ|दस|ek|do|teen|char|chaar|panch|paanch|six|seven|eight|nine|ten)/i.exec(norm);
-  if (explicitRateMatch) {
-    const raw = explicitRateMatch[1] || explicitRateMatch[2];
-    if (/^\d+$/.test(raw)) {
-      rate = Number(raw);
-    } else {
-      const candidates = parseAmounts(explicitRateMatch[0]);
-      if (candidates.length >= 1) rate = candidates.find((candidate) => candidate.value > 0)?.value ?? null;
+  const rateCueMatch =
+    /(?:^|\s)(per\s+day|रोज़|रोज|daily|roz|दिन\s+का|दिन\s+के|din\s+ka|din\s+ke)(?=\s|$)/i.exec(norm);
+  if (rateCueMatch) {
+    const cue = rateCueMatch[1];
+    const cueIndex = rateCueMatch.index + rateCueMatch[0].indexOf(cue);
+    const isDayCountCue = /^(?:दिन का|दिन के|din ka|din ke)$/i.test(cue);
+    const isDayCountTotal = isDayCountCue && dayMatch && dayMatch.index < cueIndex;
+    if (!isDayCountTotal) {
+      const afterCue = norm.slice(cueIndex + cue.length);
+      const afterCandidates = parseAmounts(afterCue).filter((candidate) => !candidate.followedByUnit);
+      if (afterCandidates.length === 1 && afterCandidates[0].value > 0) {
+        rate = afterCandidates[0].value;
+      } else if (afterCandidates.length === 0) {
+        const beforeCue = norm.slice(0, cueIndex).trimEnd();
+        const beforeCandidates = parseAmounts(beforeCue).filter((candidate) => !candidate.followedByUnit);
+        const nearestCandidate = beforeCandidates[beforeCandidates.length - 1];
+        if (nearestCandidate && beforeCue.endsWith(nearestCandidate.raw) && nearestCandidate.value > 0) {
+          rate = nearestCandidate.value;
+        }
+      }
     }
   }
 
@@ -219,7 +230,9 @@ export function parseAgreedWorkDetails(text) {
   if (days && total === null) {
     const afterKe = /(?:के|ke)\s+(.+?)(?:काम|work|kaam|kam)?$/i.exec(norm);
     if (afterKe) {
-      const candidates = parseAmounts(afterKe[1]).filter((candidate) => !candidate.followedByUnit);
+      const candidates = parseAmounts(afterKe[1]).filter((candidate) =>
+        !candidate.followedByUnit && candidate.value !== rate
+      );
       if (candidates.length === 1) total = candidates[0].value;
     }
   }

@@ -49,12 +49,34 @@ function readPrivacyNoticeFlag() {
   }
 }
 
+async function speakSequence(lines, sequenceRef, speakingRef) {
+  const sequenceId = sequenceRef.current + 1;
+  sequenceRef.current = sequenceId;
+  speakingRef.current = true;
+
+  for (const line of lines) {
+    if (sequenceRef.current !== sequenceId) return;
+    await showAndSpeak(line);
+  }
+
+  if (sequenceRef.current === sequenceId) speakingRef.current = false;
+}
+
+function cancelSequence(sequenceRef, speakingRef) {
+  if (!speakingRef.current) return;
+  sequenceRef.current += 1;
+  speakingRef.current = false;
+  speechOutput.cancel();
+}
+
 export const App = () => {
   const [activeTab, setActiveTab] = useState('home');
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
   const visitedToursRef = useRef(new Set());
   const tourSpeakingRef = useRef(false);
+  const tourSequenceRef = useRef(0);
+  const tourTimerRef = useRef(null);
   const [historyType, setHistoryType] = useState('all');
   const [historySite, setHistorySite] = useState('');
   const [historyPeriod, setHistoryPeriod] = useState('all');
@@ -74,6 +96,15 @@ export const App = () => {
   const [voiceSelectedEntryId, setVoiceSelectedEntryId] = useState(null);
   const voiceRequestNonceRef = useRef(0);
   const voiceFlow = useVoiceFlow({
+    getWelcomeLines: () => [
+      t('onboarding_welcome_intro'),
+      ...[
+        ['onboarding_label_work', 'onboarding_example_work'],
+        ['onboarding_label_payment', 'onboarding_example_payment'],
+        ['onboarding_label_advance', 'onboarding_example_advance'],
+        ['onboarding_label_balance', 'onboarding_example_balance'],
+      ].map(([labelKey, exampleKey]) => `${t(labelKey)} ${t(exampleKey)}`),
+    ],
     getRetryExample: () => t({
       home: 'onboarding_home_example_1',
       history: 'onboarding_history_example_1',
@@ -174,10 +205,12 @@ export const App = () => {
   };
 
   const handleUserActionCapture = (event) => {
-    if (tourSpeakingRef.current) {
-      tourSpeakingRef.current = false;
-      speechOutput.cancel();
+    if (tourTimerRef.current !== null) {
+      clearTimeout(tourTimerRef.current);
+      tourTimerRef.current = null;
+      visitedToursRef.current.add(activeTabRef.current);
     }
+    cancelSequence(tourSequenceRef, tourSpeakingRef);
     const result = prepareForUserAction(
       event.target,
       voiceFlow.interruptForUserAction
@@ -273,50 +306,62 @@ export const App = () => {
   useSpeakOnTransition(importantMessages);
   const importantMessageSignature = JSON.stringify(importantMessages);
 
-  const tourKey = {
-    home: 'onboarding_home_tour',
-    history: 'onboarding_history_tour',
-    statement: 'onboarding_statement_tour',
-  }[activeTab];
-  const tourText = t(tourKey);
+  const exampleCard = (labelKey, exampleKey) => ({
+    label: t(labelKey),
+    example: t(exampleKey),
+  });
   const tourExamples = {
     home: [
-      t('onboarding_home_example_1'),
-      t('onboarding_home_example_2'),
-      t('onboarding_home_example_3'),
+      exampleCard('onboarding_label_work', 'onboarding_example_work'),
+      exampleCard('onboarding_label_payment', 'onboarding_example_payment'),
+      exampleCard('onboarding_label_advance', 'onboarding_example_advance'),
+      exampleCard('onboarding_label_balance', 'onboarding_example_balance'),
     ],
     history: [
-      t('onboarding_history_example_1'),
-      t('onboarding_history_example_2'),
+      exampleCard('onboarding_label_history_latest', 'onboarding_example_history_latest'),
+      exampleCard('onboarding_label_history_site', 'onboarding_example_history_site'),
     ],
-    statement: [t('onboarding_statement_example_1')],
+    statement: [exampleCard('onboarding_label_statement', 'onboarding_example_statement')],
   }[activeTab];
+  const tourLines = {
+    home: [
+      t('onboarding_home_intro'),
+      ...tourExamples.map(({ label, example }) => `${label} ${example}`),
+    ],
+    history: tourExamples.map(({ label, example }) => `${label} ${example}`),
+    statement: tourExamples.map(({ label, example }) => `${label} ${example}`),
+  }[activeTab];
+  const tourLineSignature = JSON.stringify(tourLines);
 
   useEffect(() => {
     if (visitedToursRef.current.has(activeTab)) return undefined;
-    visitedToursRef.current.add(activeTab);
     if (
       importantMessages.length > 0 ||
       isSpeaking ||
       noHindiVoice ||
       !speechOutput.hasVoice()
     ) {
+      visitedToursRef.current.add(activeTab);
       return undefined;
     }
 
-    let active = true;
-    tourSpeakingRef.current = true;
-    showAndSpeak(tourText).finally(() => {
-      if (active) tourSpeakingRef.current = false;
-    });
+    const timerId = setTimeout(() => {
+      if (tourTimerRef.current !== timerId) return;
+      tourTimerRef.current = null;
+      if (visitedToursRef.current.has(activeTab)) return;
+      visitedToursRef.current.add(activeTab);
+      void speakSequence(tourLines, tourSequenceRef, tourSpeakingRef);
+    }, 0);
+    tourTimerRef.current = timerId;
+
     return () => {
-      active = false;
-      if (tourSpeakingRef.current) {
-        tourSpeakingRef.current = false;
-        speechOutput.cancel();
+      if (tourTimerRef.current === timerId) {
+        clearTimeout(timerId);
+        tourTimerRef.current = null;
       }
+      cancelSequence(tourSequenceRef, tourSpeakingRef);
     };
-  }, [activeTab, importantMessageSignature, importantMessages.length, isSpeaking, noHindiVoice, tourText]);
+  }, [activeTab, importantMessageSignature, importantMessages.length, isSpeaking, noHindiVoice, tourLineSignature]);
 
   const summary = {
     totalEarned: earned,
@@ -375,15 +420,20 @@ export const App = () => {
                 type="button"
                 className="speaker-icon-btn onboarding-replay-btn"
                 aria-label={t('onboarding_replay')}
-                onClick={() => showAndSpeak(t(tourKey))}
+                onClick={() => void speakSequence(tourLines, tourSequenceRef, tourSpeakingRef)}
               >
                 <SpeakerIcon size={18} />
               </button>
             )}
           </div>
-          <ul>
-            {tourExamples.map((example) => <li key={example}>{example}</li>)}
-          </ul>
+          <div className="onboarding-example-list">
+            {tourExamples.map(({ label, example }) => (
+              <article className="onboarding-example-card" key={`${label}:${example}`}>
+                <strong>{label}</strong>
+                <p>{example}</p>
+              </article>
+            ))}
+          </div>
         </section>
         {activeTab !== 'home' && errorBannerVisible && (
           <div className="error-banner" role="alert" data-testid="error-banner">

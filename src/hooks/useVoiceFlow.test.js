@@ -197,7 +197,7 @@ describe('useVoiceFlow / createVoiceFlowController', () => {
       { transcript: 'आज काम किया', confidence: 0.4 },
     ]);
     expect(speechOut.speak).toHaveBeenLastCalledWith(
-      expect.stringContaining('शर्मा जी के यहाँ छह दिन काम किया'),
+      expect.stringContaining('शर्मा जी के यहाँ छह दिन काम किया रोज़ पाँच सौ'),
       { lang: 'hi-IN' }
     );
     expect(ctrl.getState().showTypedFallback).toBe(false);
@@ -361,6 +361,7 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     onStatementFilter,
     getHistoryFilters,
     getRetryExample,
+    getWelcomeLines,
     onUpdateEntry,
     onDeleteEntry,
     onVoiceDeleteRequest,
@@ -406,6 +407,7 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
       onStatementFilter,
       getHistoryFilters,
       getRetryExample,
+      getWelcomeLines,
       onUpdateEntry,
       onDeleteEntry,
       onVoiceDeleteRequest,
@@ -422,55 +424,66 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
     return { ctrl, speechIn, speechOut, transitions };
   }
 
-  it('speaks the complete welcome before starting recognition and does not repeat it', async () => {
-    let finishWelcome;
+  it('speaks welcome lines in order and starts recognition only after the last line', async () => {
+    const welcomeLines = ['पहला वाक्य।', 'दूसरा वाक्य।', 'तीसरा वाक्य।'];
+    const resolvers = [];
     const speechOutput = {
       isSupported: () => true,
       hasVoice: () => true,
       speak: vi.fn(() => new Promise((resolve) => {
-        finishWelcome = resolve;
+        resolvers.push(resolve);
       })),
       cancel: vi.fn(),
     };
-    const { ctrl, speechIn } = setupPartner({ speechOutput });
+    const { ctrl, speechIn } = setupPartner({
+      speechOutput,
+      getWelcomeLines: () => welcomeLines,
+    });
     const firstTap = ctrl.handleMicTap();
 
-    const welcomeText = speechOutput.speak.mock.calls[0][0];
-    expect(welcomeText).toContain('नमस्ते!');
-    expect(welcomeText).toContain('शर्मा जी के यहाँ छह दिन काम किया');
-    expect(welcomeText).toContain('शर्मा जी ने 500 दिए');
-    expect(welcomeText).toContain('शर्मा जी से कितना बाकी?');
-    expect(welcomeText.trim().split(/\s+/)).toHaveLength(21);
+    expect(speechOutput.speak.mock.calls.map(([text]) => text)).toEqual([welcomeLines[0]]);
     expect(speechIn.start).not.toHaveBeenCalled();
-    finishWelcome({ spoken: true });
+    resolvers.shift()({ spoken: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(speechOutput.speak.mock.calls.map(([text]) => text)).toEqual(welcomeLines.slice(0, 2));
+    expect(speechIn.start).not.toHaveBeenCalled();
+    resolvers.shift()({ spoken: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(speechOutput.speak.mock.calls.map(([text]) => text)).toEqual(welcomeLines);
+    expect(speechIn.start).not.toHaveBeenCalled();
+    resolvers.shift()({ spoken: true });
     await firstTap;
     expect(speechIn.start).toHaveBeenCalledTimes(1);
 
     ctrl.stopConversation();
     await ctrl.handleMicTap();
-    expect(speechOutput.speak).toHaveBeenCalledTimes(1);
+    expect(speechOutput.speak).toHaveBeenCalledTimes(3);
     expect(speechIn.start).toHaveBeenCalledTimes(2);
   });
 
-  it('cancels the greeting and starts listening when the mic is tapped again', async () => {
-    let finishWelcome;
+  it('cancels the remaining welcome lines and starts listening on a second mic tap', async () => {
+    let finishFirstLine;
     const speechOutput = {
       isSupported: () => true,
       hasVoice: () => true,
       speak: vi.fn(() => new Promise((resolve) => {
-        finishWelcome = resolve;
+        finishFirstLine = resolve;
       })),
       cancel: vi.fn(),
     };
-    const { ctrl, speechIn } = setupPartner({ speechOutput });
+    const { ctrl, speechIn } = setupPartner({
+      speechOutput,
+      getWelcomeLines: () => ['पहला वाक्य।', 'दूसरा वाक्य।', 'तीसरा वाक्य।'],
+    });
     const firstTap = ctrl.handleMicTap();
 
     await ctrl.handleMicTap();
 
     expect(speechOutput.cancel).toHaveBeenCalled();
     expect(speechIn.start).toHaveBeenCalledTimes(1);
-    finishWelcome({ spoken: true });
+    finishFirstLine({ spoken: true });
     await firstTap;
+    expect(speechOutput.speak).toHaveBeenCalledTimes(1);
   });
 
   it('uses the active tab example in the recognition retry hint', async () => {
@@ -753,7 +766,7 @@ describe('useVoiceFlow — Conversational Partner Mode', () => {
 
       const prompts = speechOut.speak.mock.calls.map(([text]) => text);
       expect(prompts.some((text) =>
-        text.includes('समझ नहीं आया। कहें: शर्मा जी के यहाँ छह दिन काम किया')
+        text.includes('समझ नहीं आया। कहें: शर्मा जी के यहाँ छह दिन काम किया रोज़ पाँच सौ')
       )).toBe(true);
       expect(prompts).toContain('आवाज़ साफ़ नहीं समझी। नीचे टाइप करके भी दर्ज कर सकते हैं।');
       expect(ctrl.getState().showTypedFallback).toBe(true);

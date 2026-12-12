@@ -211,10 +211,27 @@ html, body {
   font-size: 0.9rem;
 }
 
-.onboarding-card ul {
-  padding-left: 20px;
-  color: var(--text-main);
+.onboarding-example-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.onboarding-example-card {
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-soft);
+  padding: 6px 8px;
   font-size: 0.86rem;
+}
+
+.onboarding-example-card strong {
+  display: block;
+  color: var(--deep-plum);
+}
+
+.onboarding-example-card p {
+  margin-top: 2px;
+  color: var(--text-main);
 }
 
 .onboarding-replay-btn {

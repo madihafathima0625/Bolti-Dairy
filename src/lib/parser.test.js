@@ -50,6 +50,28 @@ describe('Bolti Diary - Hindi Utterance Parser Module', () => {
       expect(parseAgreedWorkDetails('दिन का 500')).toMatchObject({ days: null, rate: 500 });
     });
 
+    it.each([
+      ['रोज़ पाँच सौ', 500],
+      ['रोज़ पांच सौ', 500],
+      ['रोज़ डेढ़ सौ', 150],
+      ['रोज़ तीन सौ पचास', 350],
+      ['दिन के पाँच सौ', 500],
+      ['रोज़ 500', 500],
+    ])('parses complete daily rate phrase "%s"', (phrase, rate) => {
+      expect(parseAgreedWorkDetails(phrase)).toMatchObject({ rate });
+    });
+
+    it('parses a Hindi number-word rate in an agreed-work utterance', () => {
+      const utterance = 'शर्मा जी के यहाँ छह दिन काम किया रोज़ पाँच सौ';
+      expect(parseAgreedWorkDetails(utterance)).toMatchObject({
+        days: 6,
+        rate: 500,
+        total: null,
+      });
+      expect(parseUtterance(utterance, { today: FIXED_TODAY }))
+        .toMatchObject({ intent: 'work', days: 6, rate: 500, amount: 3000 });
+    });
+
     it('parses exact days/rate and missing-field flows', () => {
       expect(parseUtterance('छह दिन रोज़ 500 काम किया', { today: FIXED_TODAY }))
         .toMatchObject({ intent: 'work', days: 6, rate: 500, amount: 3000 });
