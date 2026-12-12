@@ -464,10 +464,12 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
 
+    const main = screen.getByRole('main');
     const privacyFooter = screen.getByTestId('privacy-footer');
     const micDock = screen.getByTestId('global-mic-dock');
 
-    expect(screen.getByRole('main')).toContainElement(privacyFooter);
+    expect(main).toContainElement(privacyFooter);
+    expect(main.lastElementChild).toBe(privacyFooter);
     expect(micDock).not.toContainElement(privacyFooter);
     expect(privacyFooter).toContainElement(
       screen.getByRole('button', { name: 'गोपनीयता सूचना सुनें' })

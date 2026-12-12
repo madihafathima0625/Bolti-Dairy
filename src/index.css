@@ -181,7 +181,7 @@ html, body {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 16px 16px calc(60px + 68px + env(safe-area-inset-bottom, 0px));
+  padding: 16px 16px calc(60px + 68px + env(safe-area-inset-bottom, 0px) + 24px);
   display: flex;
   flex-direction: column;
   gap: 14px;
