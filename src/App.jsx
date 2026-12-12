@@ -869,23 +869,18 @@ export const App = () => {
         )}
       </main>
 
-      <BottomNav
-        activeTab={activeTab}
-        onTabChange={handleTabChange}
-        micButton={(
-          <MicButton
-            variant="nav"
-            flowState={flowState}
-            isSpeaking={isSpeaking}
-            speakingText={speakingText}
-            interimText={interimText}
-            recognizedText={lastFinalTranscript}
-            draft={draft}
-            speechSupported={speechSupported}
-            onMicClick={handlePartnerMicTap}
-          />
-        )}
+      <MicButton
+        variant="nav"
+        flowState={flowState}
+        isSpeaking={isSpeaking}
+        speakingText={speakingText}
+        interimText={interimText}
+        recognizedText={lastFinalTranscript}
+        draft={draft}
+        speechSupported={speechSupported}
+        onMicClick={handlePartnerMicTap}
       />
+      <BottomNav activeTab={activeTab} onTabChange={handleTabChange} />
     </div>
   );
 };

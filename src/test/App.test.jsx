@@ -472,17 +472,21 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     expect(screen.queryByRole('main')).not.toBeInTheDocument();
   });
 
-  it('places the mic in the bottom navigation and keeps it outside page content', () => {
+  it('keeps the mic outside the three-tab navigation and accessible', () => {
     vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
     render(<App />);
 
     const main = screen.getByRole('main');
     const nav = screen.getByRole('navigation', { name: 'मुख्य नेविगेशन' });
     const micDock = screen.getByTestId('global-mic-dock');
+    const micButton = screen.getByTestId('global-mic-button');
 
-    expect(nav).toContainElement(micDock);
+    expect(nav).not.toContainElement(micDock);
     expect(main).not.toContainElement(micDock);
-    expect(micDock).toContainElement(screen.getByTestId('global-mic-button'));
+    expect(nav.querySelectorAll('button')).toHaveLength(3);
+    expect(micDock).toContainElement(micButton);
+    expect(micButton).toBeEnabled();
+    expect(micButton).toHaveAccessibleName();
   });
 
   it('renders bottom navigation and switches tabs cleanly', () => {

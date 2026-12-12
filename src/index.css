@@ -292,7 +292,7 @@ html, body {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 16px 16px calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px));
+  padding: 16px 16px calc(64px + var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 16px);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -856,27 +856,17 @@ html, body {
   flex: 0 0 calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px));
   background-color: var(--card-bg);
   border-top: 2px solid var(--border-color);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1fr);
+  display: flex;
   align-items: center;
+  justify-content: space-around;
   padding: 0 8px env(safe-area-inset-bottom, 0px);
   z-index: 30;
 }
 
-.bottom-nav-links {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-around;
-}
-
-.bottom-nav-links-right {
-  justify-content: center;
-}
-
 .bottom-nav .nav-tab-btn {
+  flex: 1;
   min-width: 0;
-  width: 100%;
+  width: auto;
   padding: 8px 4px;
 }
 
@@ -886,7 +876,10 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  position: relative;
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 8px);
+  transform: translateX(-50%);
   z-index: 32;
   pointer-events: none;
 }
