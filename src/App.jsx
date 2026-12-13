@@ -443,6 +443,22 @@ export const App = () => {
                 </article>
               ))}
             </div>
+            <p className="local-only-footer" data-testid="local-only-notice">
+              {t('notice_local_only_backup')}
+            </p>
+            {privacyNoticeSeen && (
+              <div className="help-privacy-notice" data-testid="privacy-help-notice">
+                <p>{t('privacy_mic_notice')}</p>
+                <button
+                  type="button"
+                  className="speaker-icon-btn"
+                  aria-label={t('privacy_notice_speak')}
+                  onClick={() => showAndSpeak(t('privacy_mic_notice'))}
+                >
+                  <SpeakerIcon size={18} />
+                </button>
+              </div>
+            )}
           </div>
         )}
       </section>
@@ -787,26 +803,7 @@ export const App = () => {
           </>
         )}
 
-        {privacyNoticeSeen && (
-          <div className="privacy-footer" data-testid="privacy-footer">
-            <p>{t('privacy_mic_notice')}</p>
-            <button
-              type="button"
-              className="speaker-icon-btn"
-              aria-label={t('privacy_notice_speak')}
-              onClick={() => showAndSpeak(t('privacy_mic_notice'))}
-            >
-              <SpeakerIcon size={18} />
-            </button>
-          </div>
-        )}
       </main>
-
-      <footer className="app-footer">
-        <p className="local-only-footer" data-testid="local-only-notice">
-          {t('notice_local_only_backup')}
-        </p>
-      </footer>
 
       <MicButton
         variant="floating"

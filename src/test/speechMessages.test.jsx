@@ -38,6 +38,22 @@ function validBackupEntries() {
 }
 
 describe('spoken important messages', () => {
+  it('speaks the help-panel privacy notice only when its speaker is pressed', async () => {
+    const { speak } = spyOnSpeech();
+    vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
+    const notice = screen.getByTestId('privacy-help-notice');
+    const visibleMessage = notice.querySelector('p').textContent;
+
+    expect(speak).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'गोपनीयता सूचना सुनें' }));
+
+    await waitFor(() => expect(speak).toHaveBeenCalledTimes(1));
+    expect(speak).toHaveBeenCalledWith(visibleMessage, { lang: 'hi-IN' });
+  });
+
   it('speaks the privacy notice only when its speaker button is pressed', async () => {
     const { calls, speak } = spyOnSpeech();
     vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);

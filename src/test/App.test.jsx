@@ -25,10 +25,14 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     expect(screen.getByText('हिंदी')).toBeInTheDocument();
   });
 
-  it('always shows the local-only backup notice', () => {
+  it('shows the local-only backup notice in the help panel', () => {
     render(<App />);
 
-    expect(screen.getByTestId('local-only-notice')).toHaveTextContent(
+    const helpPanel = screen.getByRole('region', { name: 'ऐसे बोलकर देखो' });
+    const localOnlyNotice = screen.getByTestId('local-only-notice');
+
+    expect(helpPanel).toContainElement(localOnlyNotice);
+    expect(localOnlyNotice).toHaveTextContent(
       'हिसाब सिर्फ़ इस फोन में रहता है। बैकअप रखें।'
     );
   });
@@ -455,23 +459,29 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     expect(screen.getByTestId('privacy-notice')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
     expect(screen.queryByTestId('privacy-notice')).not.toBeInTheDocument();
-    expect(screen.getByTestId('privacy-footer')).toBeInTheDocument();
+    expect(screen.getByTestId('privacy-help-notice')).toBeInTheDocument();
+    expect(screen.queryByTestId('privacy-footer')).not.toBeInTheDocument();
     expect(window.localStorage.getItem('bolti-diary:privacyNoticeSeen')).toBe('1');
   });
 
-  it('keeps the privacy footer in page content outside the mic dock with its speaker', () => {
+  it('shows privacy notice only in the expanded help panel, not at the bottom of main', () => {
     vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
 
     const main = screen.getByRole('main');
-    const privacyFooter = screen.getByTestId('privacy-footer');
-    const micDock = screen.getByTestId('global-mic-dock');
+    const helpPanel = main.querySelector('.tab-help-panel');
+    const privacyNotice = screen.getByTestId('privacy-help-notice');
 
-    expect(main).toContainElement(privacyFooter);
-    expect(main.lastElementChild).toBe(privacyFooter);
-    expect(micDock).not.toContainElement(privacyFooter);
-    expect(privacyFooter).toContainElement(
+    expect(screen.queryByTestId('privacy-footer')).not.toBeInTheDocument();
+    expect(privacyNotice).toHaveTextContent(
+      'आवाज़ पहचानने के लिए आपका ब्राउज़र आपकी आवाज़ इंटरनेट पर भेज सकता है। आपका हिसाब सिर्फ़ इस फोन में रहता है।'
+    );
+    expect(helpPanel).toContainElement(privacyNotice);
+    expect(privacyNotice.parentElement.lastElementChild).toBe(privacyNotice);
+    expect(screen.getByTestId('local-only-notice').parentElement).toBe(privacyNotice.parentElement);
+    expect(document.querySelector('.app-footer')).not.toBeInTheDocument();
+    expect(privacyNotice).toContainElement(
       screen.getByRole('button', { name: 'गोपनीयता सूचना सुनें' })
     );
   });

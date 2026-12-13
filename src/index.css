@@ -415,7 +415,7 @@ html, body {
   gap: 8px;
 }
 
-.privacy-footer {
+.help-privacy-notice {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -426,14 +426,8 @@ html, body {
   text-align: center;
 }
 
-.privacy-footer p {
+.help-privacy-notice p {
   min-width: 0;
-}
-
-.app-footer {
-  flex: 0 0 auto;
-  padding: 3px 12px 7px;
-  background: var(--bg-primary);
 }
 
 .local-only-footer {
@@ -443,7 +437,7 @@ html, body {
   text-align: center;
 }
 
-.privacy-footer .speaker-icon-btn {
+.help-privacy-notice .speaker-icon-btn {
   min-width: 36px;
   min-height: 36px;
   width: 36px;
@@ -1839,7 +1833,6 @@ html, body {
   .bottom-nav,
   .floating-mic-dock,
   .app-header,
-  .app-footer,
   .tab-help-panel,
   .notice-banner,
   .error-banner,
