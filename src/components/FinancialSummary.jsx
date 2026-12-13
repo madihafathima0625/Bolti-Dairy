@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import * as speechOutput from '../lib/speechOutput';
-import { t } from '../i18n';
+import { getSpeechLang, t } from '../i18n';
 import {
   WorkIcon,
   PaymentIcon,
@@ -64,7 +64,7 @@ export const FinancialSummary = ({
 
   const speakFigure = async (text) => {
     setSpokenFallback('');
-    const res = await speechOutput.speak(text, { lang: 'hi-IN' });
+    const res = await speechOutput.speak(text, { lang: getSpeechLang() });
     if (res && !res.spoken && res.reason !== 'cancelled') {
       setSpokenFallback(text);
     }

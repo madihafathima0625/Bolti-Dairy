@@ -8,8 +8,8 @@ import {
   sortedByDateDesc,
 } from '../lib/ledger';
 import { siteKey, sitesMatch } from '../lib/siteMatch';
-import { t } from '../i18n';
-import { formatReadableHindiDate } from '../lib/localDate';
+import { getLocale, getSpeechLang, t } from '../i18n';
+import { formatReadableDate } from '../lib/localDate';
 import { FinancialSummary } from './FinancialSummary';
 import * as speechOutput from '../lib/speechOutput';
 import { SpeakerIcon, ShareIcon } from './Icons';
@@ -123,8 +123,14 @@ export const StatementScreen = ({
           ? t('balance_advance_outstanding', { amount: status.amount })
           : t('balance_owed_to_worker', { amount: status.amount });
     await speechOutput.speak(
-      `${siteText}। ${periodLabel}। ${t('statement_total_earned')} ${earned} रुपये। ${t('statement_total_received')} ${received} रुपये। ${balanceText}`,
-      { lang: 'hi-IN' }
+      t('statement_speak_summary', {
+        site: siteText,
+        period: periodLabel,
+        earned,
+        received,
+        balance: balanceText,
+      }),
+      { lang: getSpeechLang() }
     );
   };
 
@@ -314,7 +320,7 @@ export const StatementScreen = ({
                 }
                 return (
                   <tr key={item.id}>
-                    <td>{formatReadableHindiDate(item.date)}</td>
+                    <td>{formatReadableDate(item.date, undefined, getLocale())}</td>
                     <td>{typeLabel(item.type)}</td>
                     <td>{detailParts.join(' • ') || '—'}</td>
                     <td className="num-col">₹{formatRupee(item.amount)}</td>

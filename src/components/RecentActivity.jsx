@@ -1,6 +1,6 @@
 import React from 'react';
-import { t } from '../i18n';
-import { formatReadableHindiDate } from '../lib/localDate';
+import { getLocale, t } from '../i18n';
+import { formatReadableDate } from '../lib/localDate';
 
 const formatRupee = (num) => {
   return new Intl.NumberFormat('en-IN', {
@@ -101,7 +101,7 @@ export const RecentActivity = ({ records = [] }) => {
                   <span className={`activity-amount ${amountClass}`}>
                     {prefix}₹{formatRupee(item.amount)}
                   </span>
-                  <span className="activity-date">{formatReadableHindiDate(item.date)}</span>
+                  <span className="activity-date">{formatReadableDate(item.date, undefined, getLocale())}</span>
                 </div>
               </div>
             );

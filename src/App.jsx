@@ -28,10 +28,20 @@ import {
 } from './lib/ledger';
 import { prepareForUserAction } from './lib/userAction';
 import { getLocalDateString } from './lib/localDate';
-import { t } from './i18n';
+import { getSpeechLang, normalizeLocale, setLocale, t } from './i18n';
 
 const SEEN_GUIDE_KEY = 'bolti-diary:seenGuide';
 const PRIVACY_NOTICE_KEY = 'bolti-diary:privacyNoticeSeen';
+const LOCALE_STORAGE_KEY = 'bolti-diary:locale';
+
+function readSavedLocale() {
+  try {
+    if (typeof window === 'undefined') return 'hi';
+    return normalizeLocale(window.localStorage?.getItem(LOCALE_STORAGE_KEY) || 'hi');
+  } catch {
+    return 'hi';
+  }
+}
 
 function readSeenGuideFlag() {
   try {
@@ -70,6 +80,13 @@ function cancelSequence(sequenceRef, speakingRef) {
 }
 
 export const App = () => {
+  const [locale, setLocaleState] = useState(() => {
+    const initial = readSavedLocale();
+    setLocale(initial);
+    return initial;
+  });
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const [activeTab, setActiveTab] = useState('home');
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
@@ -99,6 +116,7 @@ export const App = () => {
   const [voiceSelectedEntryId, setVoiceSelectedEntryId] = useState(null);
   const voiceRequestNonceRef = useRef(0);
   const voiceFlow = useVoiceFlow({
+    getLocale: () => localeRef.current,
     getWelcomeLines: () => [
       t('onboarding_welcome_intro'),
       ...[
@@ -146,6 +164,12 @@ export const App = () => {
   const [showPrivacyNotice, setShowPrivacyNotice] = useState(() => !readPrivacyNoticeFlag());
   const [dismissedNoticeIds, setDismissedNoticeIds] = useState(() => new Set());
   const [historyNotice, setHistoryNotice] = useState(null);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = locale;
+    }
+  }, [locale]);
 
   useEffect(() => {
     if (previousHelpTabRef.current === activeTab) return;
@@ -218,6 +242,21 @@ export const App = () => {
       stopConversation();
     }
     setActiveTab(nextTab);
+  };
+
+  const handleLocaleChange = (nextLocale) => {
+    const normalized = normalizeLocale(nextLocale);
+    if (normalized === locale) return;
+    stopConversation();
+    cancelSequence(tourSequenceRef, tourSpeakingRef);
+    setLocale(normalized);
+    setLocaleState(normalized);
+    try {
+      window.localStorage?.setItem(LOCALE_STORAGE_KEY, normalized);
+    } catch {
+      // Ignore storage failures
+    }
+    voiceFlow.syncLocale?.();
   };
 
   const handleHistoryNoticeChange = useCallback((notice) => {
@@ -414,7 +453,7 @@ export const App = () => {
           <div className="onboarding-card" id={`tab-help-content-${activeTab}`}>
             <div className="onboarding-card-heading">
               <h2>{t('onboarding_examples_title')}</h2>
-              {speechOutput.hasVoice() && (
+              {speechOutput.hasVoice(getSpeechLang(locale)) && (
                 <button
                   type="button"
                   className="speaker-icon-btn onboarding-replay-btn"
@@ -498,7 +537,7 @@ export const App = () => {
       importantMessages.length > 0 ||
       isSpeaking ||
       noHindiVoice ||
-      !speechOutput.hasVoice()
+      !speechOutput.hasVoice(getSpeechLang(locale))
     ) {
       visitedToursRef.current.add(activeTab);
       return undefined;
@@ -529,8 +568,8 @@ export const App = () => {
   };
 
   return (
-    <div className="app-container" lang="hi" onClickCapture={handleUserActionCapture}>
-      <Header />
+    <div className="app-container" lang={locale} onClickCapture={handleUserActionCapture}>
+      <Header locale={locale} onLocaleChange={handleLocaleChange} />
 
       {showVoiceDebug && (
         <details className="voice-debug-strip no-print" data-testid="voice-debug">
@@ -614,7 +653,7 @@ export const App = () => {
                 className="answer-card"
                 role="status"
                 aria-live="polite"
-                lang="hi"
+                lang={locale}
                 data-testid="answer-card"
               >
                 <p className="answer-text">{answerText}</p>
@@ -633,7 +672,7 @@ export const App = () => {
                 className="clarification-card"
                 role="region"
                 aria-live="polite"
-                lang="hi"
+                lang={locale}
                 data-testid="clarification-card"
               >
                 <p className="clarification-question">{clarification.message}</p>

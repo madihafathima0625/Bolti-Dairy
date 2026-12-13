@@ -756,6 +756,23 @@ function extractSite(rawText) {
     }
   }
 
+  // 5. Pattern: English "at <Name> site" or "from <Name>"
+  const engSiteMatch = /(?:^|\s|,)(?:at|for)\s+([A-Za-z][A-Za-z0-9]*(?:\s+[A-Za-z][A-Za-z0-9]*)?)\s+site(?=\s|,|[?!.।]|$)/i.exec(rawText);
+  if (engSiteMatch && engSiteMatch[1]) {
+    const s = cleanQuerySiteCandidate(engSiteMatch[1]);
+    if (s) {
+      return s;
+    }
+  }
+
+  const engFromMatch = /(?:^|\s|,)from\s+([A-Za-z\u0900-\u097F]+(?:\s+[A-Za-z\u0900-\u097F]+)?)(?=\s+(?:for|on|in|today|yesterday|rupees|rs|inr|\d)|\s*,|\s*[?!.।]|$)/i.exec(rawText);
+  if (engFromMatch && engFromMatch[1]) {
+    const s = cleanQuerySiteCandidate(engFromMatch[1]);
+    if (s) {
+      return s;
+    }
+  }
+
   return null;
 }
 
@@ -849,9 +866,9 @@ export function parseUtterance(text, options = {}) {
   // ----------------------------------------------------
   // 1. DATE EXTRACTION
   // ----------------------------------------------------
-  if (/(?:^|\s)(?:आज|aaj)(?=\s|$)/i.test(norm)) {
+  if (/(?:^|\s)(?:आज|aaj|today)(?=\s|$)/i.test(norm)) {
     date = baseToday;
-  } else if (/(?:^|\s)(?:कल|kal)(?=\s|$)/i.test(norm)) {
+  } else if (/(?:^|\s)(?:कल|kal|yesterday)(?=\s|$)/i.test(norm)) {
     date = shiftDateStr(baseToday, -1);
     warnings.push('date_assumed_yesterday');
   } else if (/(?:^|\s)(?:परसों|parson|parso)(?=\s|$)/i.test(norm)) {
@@ -964,7 +981,7 @@ export function parseUtterance(text, options = {}) {
     /(?:^|\s)(?:maine|main\s+ne|mai\s+ne|hamne|humne|hum\s+ne)(?:\s+(?!ne(?:\s|$))\S+)*\s+(?:diye|diya|di|de\s+diye|de\s+diya|wapas\s+diye|wapas\s+kiye)(?=\s|$)/i.test(norm) ||
     /(?:^|\s)i\s+(?:gave|paid|have\s+given|have\s+paid)(?=\s|$)/i.test(norm);
   const hasAdvanceCue = /(?:^|\s)(एडवांस|एडवान्स|अग्रिम|पेशगी|उधार|advance|udhaar|udhar)(?=\s|$)/i.test(norm);
-  const hasWorkCue = /(?:^|\s)(काम किया|काम के|काम का|काम की|काम पर गया|काम पर गई|काम पे गया|काम पे गई|काम करा|काम हुआ|दिहाडी|दिहाड़ी|दिहाड़ी|दिहाड़ी मिली|दिहाड़ी बन गई|दिहाड़ी बनी|दहाड़ी|दहाडी|दहाड़ी बनी|मजदूरी|मज़दूरी|हाजिरी|कमाई|कमाए|kamay|kamaya|kaam kiya|kam kiya|kaam ke|kaam ka|kaam ki|dihaadi|dihadi|mazdoori|majdoori|work|worked)(?=\s|$)/i.test(norm);
+  const hasWorkCue = /(?:^|\s)(काम किया|काम के|काम का|काम की|काम पर गया|काम पर गई|काम पे गया|काम पे गई|काम करा|काम हुआ|दिहाडी|दिहाड़ी|दिहाड़ी|दिहाड़ी मिली|दिहाड़ी बन गई|दिहाड़ी बनी|दहाड़ी|दहाडी|दहाड़ी बनी|मजदूरी|मज़दूरी|हाजिरी|कमाई|कमाए|kamay|kamaya|kaam kiya|kam kiya|kaam ke|kaam ka|kaam ki|dihaadi|dihadi|mazdoori|majdoori|work|worked|earn|earned)(?=\s|$)/i.test(norm);
   const hasPaymentCue = /(?:^|\s)(मिले|मिला|मिली|दिए|दिया|दी|भुगतान|पैसे दिए|रुपये दिए|पेमेंट|payment|diya|diye|mila|mile|paid|received|got)(?=\s|$)/i.test(norm);
   const hasWorkReceivedCue =
     (hasWorkCue || /(?:^|\s)काम(?=\s|$)/i.test(norm)) &&

@@ -1,7 +1,9 @@
 import React from 'react';
-import { t } from '../i18n';
+import { getLocale, t } from '../i18n';
 
-export const Header = () => {
+export const Header = ({ locale = getLocale(), onLocaleChange }) => {
+  const activeLocale = locale === 'en' ? 'en' : 'hi';
+
   return (
     <header className="app-header">
       <div className="header-top">
@@ -21,9 +23,32 @@ export const Header = () => {
             <span className="app-tagline">{t('app_tagline')}</span>
           </div>
         </div>
-        <div className="language-badge" title={t('lang_badge')}>
-          <span className="lang-dot"></span>
-          <span>{t('lang_badge')}</span>
+        <div
+          className="language-selector no-print"
+          role="group"
+          aria-label={t('lang_selector_label')}
+          data-testid="language-selector"
+        >
+          <button
+            type="button"
+            className={`language-option ${activeLocale === 'hi' ? 'is-active' : ''}`}
+            aria-pressed={activeLocale === 'hi'}
+            data-testid="lang-option-hi"
+            onClick={() => onLocaleChange?.('hi')}
+          >
+            {activeLocale === 'hi' && <span className="lang-dot" aria-hidden="true"></span>}
+            <span>{t('lang_hi_label')}</span>
+          </button>
+          <button
+            type="button"
+            className={`language-option ${activeLocale === 'en' ? 'is-active' : ''}`}
+            aria-pressed={activeLocale === 'en'}
+            data-testid="lang-option-en"
+            onClick={() => onLocaleChange?.('en')}
+          >
+            {activeLocale === 'en' && <span className="lang-dot" aria-hidden="true"></span>}
+            <span>{t('lang_en_label')}</span>
+          </button>
         </div>
       </div>
     </header>

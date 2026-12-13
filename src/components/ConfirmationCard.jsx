@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import * as speechOutput from '../lib/speechOutput';
-import { formatReadableHindiDate, getLocalDateString } from '../lib/localDate';
-import { t } from '../i18n';
+import { formatReadableDate, getLocalDateString } from '../lib/localDate';
+import { getLocale, getSpeechLang, t } from '../i18n';
 import {
   WorkIcon,
   PaymentIcon,
@@ -58,7 +58,8 @@ export const ConfirmationCard = ({
     return t(`warning_${code}`);
   };
 
-  const displayDate = formatReadableHindiDate(draft.date, today);
+  const locale = getLocale();
+  const displayDate = formatReadableDate(draft.date, today, locale);
 
   const handleRepeatSummary = async () => {
     const text =
@@ -71,7 +72,7 @@ export const ConfirmationCard = ({
           amount: formatRupee(draft.amount),
         })
         : `${t('confirm_field_type')}: ${t(confirmationTypeKey)}, ${t('confirm_field_amount')} ₹${formatRupee(draft.amount)}, ${t('confirm_field_date')} ${displayDate}, ${t('confirm_field_site')} ${draft.site || t('confirm_site_missing')}. ${t('confirm_readback_question')}`);
-    const res = await speechOutput.speak(text, { lang: 'hi-IN' });
+    const res = await speechOutput.speak(text, { lang: getSpeechLang(locale) });
     if (res && !res.spoken && res.reason !== 'cancelled') {
       setSpokenFallback(text);
     }
@@ -82,7 +83,7 @@ export const ConfirmationCard = ({
       className="confirmation-card"
       role="region"
       aria-label={t(titleKey)}
-      lang="hi"
+      lang={locale}
       data-testid="confirmation-card"
     >
       <div className="confirmation-header">
@@ -138,7 +139,7 @@ export const ConfirmationCard = ({
       </dl>
 
       {warnings.length > 0 && (
-        <ul className="confirmation-warnings" aria-label="चेतावनी">
+        <ul className="confirmation-warnings" aria-label={t('confirmation_warnings_label')}>
           {warnings.map((w) => (
             <li key={w} className="confirmation-warning-item">
               {renderWarningText(w)}

@@ -3,12 +3,12 @@ import { t } from '../i18n';
 
 export const BottomNav = ({ activeTab, onTabChange }) => {
   return (
-    <nav className="bottom-nav" aria-label="मुख्य नेविगेशन">
+    <nav className="bottom-nav" aria-label={t('nav_aria_label')}>
       <button
         type="button"
         className={`nav-tab-btn ${activeTab === 'home' ? 'active' : ''}`}
         onClick={() => onTabChange('home')}
-        aria-label="होम स्क्रीन"
+        aria-label={t('nav_home_aria')}
         aria-current={activeTab === 'home' ? 'page' : undefined}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -22,7 +22,7 @@ export const BottomNav = ({ activeTab, onTabChange }) => {
         type="button"
         className={`nav-tab-btn ${activeTab === 'history' ? 'active' : ''}`}
         onClick={() => onTabChange('history')}
-        aria-label="काम का इतिहास"
+        aria-label={t('nav_history_aria')}
         aria-current={activeTab === 'history' ? 'page' : undefined}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -36,7 +36,7 @@ export const BottomNav = ({ activeTab, onTabChange }) => {
         type="button"
         className={`nav-tab-btn ${activeTab === 'statement' ? 'active' : ''}`}
         onClick={() => onTabChange('statement')}
-        aria-label="खाता पर्ची और हिसाब"
+        aria-label={t('nav_statement_aria')}
         aria-current={activeTab === 'statement' ? 'page' : undefined}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">

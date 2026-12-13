@@ -8,8 +8,8 @@ import {
   sortedByDateDesc,
 } from './ledger';
 import { sitesMatch } from './siteMatch';
-import { formatHindiDate } from './localDate';
-import { t } from '../i18n';
+import { formatCalendarDate } from './localDate';
+import { getLocale, t } from '../i18n';
 
 function isCalendarDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -30,7 +30,7 @@ function normalizeDateRange(dateRange) {
 }
 
 function formatDate(dateString) {
-  return formatHindiDate(dateString);
+  return formatCalendarDate(dateString, { locale: getLocale() });
 }
 
 function getBalanceText(balance) {
@@ -76,7 +76,10 @@ export function buildFullStatementSummary(entries = [], { site = '', dateRange =
   const coveredRange = range || getDataRange(scopedEntries);
   const hasRecords = scopedEntries.length > 0;
   const rangeText = coveredRange
-    ? `${formatDate(coveredRange.start)} से ${formatDate(coveredRange.end)}`
+    ? t('full_statement_range', {
+      start: formatDate(coveredRange.start),
+      end: formatDate(coveredRange.end),
+    })
     : null;
 
   let header;
@@ -112,7 +115,7 @@ export function buildFullStatementSummary(entries = [], { site = '', dateRange =
     if (agreedEntries.length > 0) {
       const rates = Array.from(new Set(agreedEntries.map((entry) => entry.rate))).sort((a, b) => a - b);
       spokenParts.push(t('full_statement_agreed_details', {
-        rates: rates.join(' और '),
+        rates: rates.join(` ${t('list_conjunction')} `),
       }));
     }
     spokenParts.push(...splitSentences(getBalanceText(balance)));

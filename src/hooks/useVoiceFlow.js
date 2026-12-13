@@ -48,9 +48,9 @@ import {
 } from '../lib/fullStatement';
 import * as speechInput from '../lib/speechInput';
 import * as speechOutput from '../lib/speechOutput';
-import { formatReadableHindiDate } from '../lib/localDate';
+import { formatCalendarDate, formatReadableDate } from '../lib/localDate';
 import { showAndSpeak } from '../lib/showAndSpeak';
-import { t } from '../i18n';
+import { getLocale, getSpeechLang, t } from '../i18n';
 
 const VISIBLE_WARNINGS = new Set([
   'date_assumed_yesterday',
@@ -131,17 +131,17 @@ function numberToHindiWords(value) {
 
 function getNavigationCommand(text) {
   const norm = normalize(text);
-  if (/(?:काम\s+किया|मजदूरी|रुपये|रुपए|दिए|मिले|एडवांस)/.test(norm)) return null;
-  if (/^(?:होम|घर|होम दिखाओ|होम पे चलो|होम पर चलो|होम पर जाओ|होम स्क्रीन|मुख्य स्क्रीन)$/i.test(norm) || /होम\s+(?:खोल|दिख|चल|जाओ)/i.test(norm)) return 'home';
-  if (/^(?:हिस्ट्री दिखाओ|इतिहास दिखाओ|इतिहास खोलो|इतिहास)$/i.test(norm) || /(?:इतिहास|हिस्ट्री)\s+(?:खोल|दिख|देख)/i.test(norm)) return 'history';
-  if (/^(?:स्टेटमेंट दिखाओ|हिसाब पर्ची दिखाओ|हिसाब पर्ची खोलो|स्टेटमेंट|हिसाब पर्ची)$/i.test(norm) || /(?:हिसाब\s+पर्ची|स्टेटमेंट)\s+(?:खोल|दिख|देख)/i.test(norm)) return 'statement';
+  if (/(?:काम\s+किया|मजदूरी|रुपये|रुपए|दिए|मिले|एडवांस|\bwork(?:ed)?\b|\brupees\b|\bpaid\b|\badvance\b)/i.test(norm)) return null;
+  if (/^(?:होम|घर|होम दिखाओ|होम पे चलो|होम पर चलो|होम पर जाओ|होम स्क्रीन|मुख्य स्क्रीन|home|go\s+home|go\s+to\s+home|open\s+home|home\s+screen|main\s+screen)$/i.test(norm) || /होम\s+(?:खोल|दिख|चल|जाओ)/i.test(norm)) return 'home';
+  if (/^(?:हिस्ट्री दिखाओ|इतिहास दिखाओ|इतिहास खोलो|इतिहास|history|show\s+history|open\s+history|view\s+history)$/i.test(norm) || /(?:इतिहास|हिस्ट्री)\s+(?:खोल|दिख|देख)/i.test(norm)) return 'history';
+  if (/^(?:स्टेटमेंट दिखाओ|हिसाब पर्ची दिखाओ|हिसाब पर्ची खोलो|स्टेटमेंट|हिसाब पर्ची|statement|show\s+statement|open\s+statement|wage\s+statement)$/i.test(norm) || /(?:हिसाब\s+पर्ची|स्टेटमेंट)\s+(?:खोल|दिख|देख)/i.test(norm)) return 'statement';
   return null;
 }
 
 function getHistoryCount(text) {
   const norm = normalize(text);
-  if (/^(?:आखिरी|आख़िरी)\s+तीन\s+एंट्री\s+बताओ$/i.test(norm)) return 3;
-  if (/^(?:आखिरी|आख़िरी)\s+एंट्री\s+बताओ$/i.test(norm)) return 1;
+  if (/^(?:आखिरी|आख़िरी)\s+तीन\s+एंट्री\s+बताओ$/i.test(norm) || /^(?:tell\s+(?:me\s+)?(?:the\s+)?)?last\s+(?:3|three)\s+entr(?:y|ies)$/i.test(norm)) return 3;
+  if (/^(?:आखिरी|आख़िरी)\s+एंट्री\s+बताओ$/i.test(norm) || /^(?:tell\s+(?:me\s+)?(?:the\s+)?)?last\s+entry$/i.test(norm)) return 1;
   return 0;
 }
 
@@ -172,10 +172,10 @@ function parseHistoryConfirmation(text) {
 
 function getPeriodFilter(text) {
   const norm = normalize(text);
-  if (/(?:आज|aaj)/.test(norm)) return 'today';
-  if (/(?:पिछले\s+सात|आठ|सप्ताह|7\s+दिन)/.test(norm)) return 'week';
+  if (/(?:आज|aaj|today)/.test(norm)) return 'today';
+  if (/(?:पिछले\s+सात|आठ|सप्ताह|7\s+दिन|this\s+week|last\s+week|last\s+7\s+days)/.test(norm)) return 'week';
   if (/(?:पिछले\s+महीने|last\s+month)/.test(norm)) return 'last-month';
-  if (/(?:इस\s+महीने|इस\s+माह|month)/.test(norm)) return 'month';
+  if (/(?:इस\s+महीने|इस\s+माह|this\s+month|month)/.test(norm)) return 'month';
   return null;
 }
 
@@ -199,17 +199,18 @@ export function parseIntentFollowUp(text) {
 }
 
 /**
- * Formats a YYYY-MM-DD date into natural Hindi for speech readback.
+ * Formats a YYYY-MM-DD date into natural Hindi or English for speech readback.
  */
-function formatDateForSpeech(dateStr, todayStr) {
-  return formatReadableHindiDate(dateStr, todayStr);
+function formatDateForSpeech(dateStr, todayStr, locale = getLocale()) {
+  return formatReadableDate(dateStr, todayStr, locale);
 }
 
 /**
  * Builds spoken readback text for a confirmation draft, including relevant warnings.
  */
-export function buildReadbackText(draft, warnings = [], todayStr) {
-  const dateWord = formatDateForSpeech(draft.date, todayStr);
+export function buildReadbackText(draft, warnings = [], todayStr, locale = getLocale()) {
+  const isEn = locale === 'en';
+  const dateWord = formatDateForSpeech(draft.date, todayStr, locale);
   const site = (draft.site || '').trim();
   let base = '';
 
@@ -218,17 +219,25 @@ export function buildReadbackText(draft, warnings = [], todayStr) {
       base = t('readback_agreed_work', {
         date: dateWord,
         days: draft.days,
-        rate: numberToHindiWords(draft.rate),
-        amount: numberToHindiWords(draft.amount),
+        rate: isEn ? draft.rate : numberToHindiWords(draft.rate),
+        amount: isEn ? draft.amount : numberToHindiWords(draft.amount),
       });
     } else {
       base = site
-        ? t('readback_work', { date: dateWord, site: `${site} के साइट पर `, amount: draft.amount })
+        ? t('readback_work', {
+          date: dateWord,
+          site: t('readback_work_site_prefix', { site }),
+          amount: draft.amount,
+        })
         : t('readback_work_no_site', { date: dateWord, amount: draft.amount });
     }
   } else if (draft.type === 'payment') {
     base = site
-      ? t('readback_payment', { site: `${site} `, date: dateWord, amount: draft.amount })
+      ? t('readback_payment', {
+        site: t('readback_payment_site_prefix', { site }),
+        date: dateWord,
+        amount: draft.amount,
+      })
       : t('readback_payment_no_site', { date: dateWord, amount: draft.amount });
   } else {
     base = t('readback_advance', { date: dateWord, amount: draft.amount });
@@ -417,7 +426,7 @@ export function buildQueryAnswer(intent, entries, site, dateRange = null) {
         .filter((group) => group.amount === highest)
         .map((group) => group.site || t('query_site_unnamed'));
       return withRange(t('query_ranking_answer', {
-        sites: leaders.join(' और '),
+        sites: leaders.join(` ${t('list_conjunction')} `),
         amount: highest,
       }));
     }
@@ -449,6 +458,8 @@ export function createVoiceFlowController(deps = {}) {
   const speechOut = deps.speechOutput || speechOutput;
   const storageApi = deps.storage || { loadEntries, saveEntries, isPersistent, getStorageStatus };
   const getToday = deps.getToday || (() => getLocalTodayStr());
+  const getActiveLocale = deps.getLocale || (() => getLocale());
+  const getActiveSpeechLang = () => getSpeechLang(getActiveLocale());
   const autoListen = deps.autoListen !== undefined ? deps.autoListen : true;
   const noVoiceDelayMs = deps.noVoiceDelayMs !== undefined
     ? deps.noVoiceDelayMs
@@ -658,7 +669,7 @@ export function createVoiceFlowController(deps = {}) {
       speakingText: text,
     });
 
-    const res = await speechOut.speak(text, { lang: 'hi-IN' });
+    const res = await speechOut.speak(text, { lang: getActiveSpeechLang() });
 
     if (myEpoch !== epoch) {
       return res;
@@ -704,23 +715,20 @@ export function createVoiceFlowController(deps = {}) {
   }
 
   function historyEntrySpeech(entry, numericAmount = false) {
+    const activeLocale = getActiveLocale();
+    const isEn = activeLocale === 'en';
     const typeKey = entry.type === 'payment'
       ? 'history_type_payment'
       : entry.type === 'advance'
         ? 'history_type_advance'
         : 'history_type_work';
-    const relativeDate = formatDateForSpeech(entry.date, getToday());
+    const relativeDate = formatDateForSpeech(entry.date, getToday(), activeLocale);
     const date = relativeDate === entry.date
-      ? new Intl.DateTimeFormat('hi-IN', {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-        timeZone: 'UTC',
-      }).format(new Date(`${entry.date}T00:00:00Z`))
+      ? formatCalendarDate(entry.date, { locale: activeLocale })
       : relativeDate;
     return t('history_voice_entry', {
       type: t(typeKey),
-      amount: numericAmount ? entry.amount : numberToHindiWords(entry.amount),
+      amount: numericAmount || isEn ? entry.amount : numberToHindiWords(entry.amount),
       site: entry.site || t('history_voice_no_site'),
       date,
     });
@@ -874,7 +882,7 @@ export function createVoiceFlowController(deps = {}) {
   async function speakHistorySelectionChoices(matches) {
     const parts = matches.map((entry, index) => (
       t('history_voice_choice', {
-        number: numberToHindiWords(index + 1),
+        number: getActiveLocale() === 'en' ? index + 1 : numberToHindiWords(index + 1),
         entry: historyEntrySpeech(entry),
       })
     ));
@@ -925,10 +933,10 @@ export function createVoiceFlowController(deps = {}) {
     const oldValue = entry[field];
     const newValue = normalizedChanges[field];
     const oldDisplay = field === 'date'
-      ? formatDateForSpeech(oldValue, getToday())
+      ? formatDateForSpeech(oldValue, getToday(), getActiveLocale())
       : oldValue;
     const newDisplay = field === 'date'
-      ? formatDateForSpeech(newValue, getToday())
+      ? formatDateForSpeech(newValue, getToday(), getActiveLocale())
       : newValue;
     const prompt = t(`history_voice_edit_confirm_${field}`, {
       oldValue: oldDisplay,
@@ -1082,7 +1090,7 @@ export function createVoiceFlowController(deps = {}) {
     let fatalRecognitionError = false;
 
     const started = speechIn.start({
-      lang: 'hi-IN',
+      lang: getActiveSpeechLang(),
       onInterim: (text) => {
         if (myEpoch !== epoch) return;
         if (text) resetSessionSilenceTimer();
@@ -1274,10 +1282,11 @@ export function createVoiceFlowController(deps = {}) {
       largeConfirmStage: isLargeAmount ? 1 : 0,
     });
 
+    const activeLocale = getActiveLocale();
     const readbackDraft = isLargeAmount
-      ? { ...draft, amount: numberToHindiWords(draft.amount) }
+      ? { ...draft, amount: activeLocale === 'en' ? draft.amount : numberToHindiWords(draft.amount) }
       : draft;
-    const readback = buildReadbackText(readbackDraft, nextWarnings, todayStr);
+    const readback = buildReadbackText(readbackDraft, nextWarnings, todayStr, activeLocale);
     await speakAndMaybeListen(readback, {
       listenAfter: true,
       context: 'confirm',
@@ -1578,10 +1587,14 @@ export function createVoiceFlowController(deps = {}) {
       return;
     }
 
-    const isStatementFilterRequest = /हिसाब\s+पर्ची|स्टेटमेंट/.test(normalize(text));
+    const normalizedText = normalize(text);
+    const isStatementFilterRequest =
+      !/\bfull\s+statement\b/i.test(normalizedText) &&
+      (/हिसाब\s+पर्ची|स्टेटमेंट/.test(normalizedText) ||
+        (/\bstatement\b/i.test(normalizedText) && Boolean(getPeriodFilter(normalizedText))));
     if (isStatementFilterRequest) {
       onNavigate('statement');
-      const period = getPeriodFilter(normalize(text));
+      const period = getPeriodFilter(normalizedText);
       if (period) onStatementFilter({ period, dateRange: null });
       await speakAndMaybeListen(t('statement_filter_applied'), {
         listenAfter: true,
@@ -1739,7 +1752,7 @@ export function createVoiceFlowController(deps = {}) {
           }
         }
       }
-      if (/(?:^|\s)(?:बदलो|बदलें|बदल|गलत है|सही नहीं)(?:\s|$)/i.test(normalize(text))) {
+      if (/(?:^|\s)(?:बदलो|बदलें|बदल|गलत है|सही नहीं|edit|change|wrong|incorrect|not\s+right)(?:\s|$)/i.test(normalize(text))) {
         setState({
           flowState: 'clarifying',
           listenContext: 'edit_amount',
@@ -1758,7 +1771,9 @@ export function createVoiceFlowController(deps = {}) {
       if (state.warnings.includes('large_amount')) {
         const decision = parseConfirmation(text);
         if (state.largeConfirmStage === 1 && decision === 'yes') {
-          const amountWords = numberToHindiWords(state.draft.amount);
+          const amountWords = getActiveLocale() === 'en'
+            ? state.draft.amount
+            : numberToHindiWords(state.draft.amount);
           setState({ largeConfirmStage: 2, reaskCount: 0 });
           await speakAndMaybeListen(
             t('large_amount_second_check', { amount: amountWords }),
@@ -1816,7 +1831,7 @@ export function createVoiceFlowController(deps = {}) {
         const nextReask = state.reaskCount + 1;
         setState({ reaskCount: nextReask, lastTranscript: text, interimText: '' });
         const todayStr = getToday();
-        const readback = buildReadbackText(state.draft, state.warnings, todayStr);
+        const readback = buildReadbackText(state.draft, state.warnings, todayStr, getActiveLocale());
         await speakAndMaybeListen(readback, {
           listenAfter: true,
           context: 'confirm',
@@ -2496,6 +2511,14 @@ export function createVoiceFlowController(deps = {}) {
     return savedPersistently === true;
   }
 
+  function syncLocale() {
+    setState({
+      noHindiVoice: false,
+      errorText: speechSupported ? '' : t('error_unsupported'),
+      answerText: '',
+    });
+  }
+
   function dispose() {
     epoch += 1;
     clearHistoryUndoTimer();
@@ -2523,6 +2546,7 @@ export function createVoiceFlowController(deps = {}) {
     updateEntryById,
     deleteEntryById,
     replaceEntries,
+    syncLocale,
     dispose,
   };
 }
@@ -2568,5 +2592,6 @@ export function useVoiceFlow(options = {}) {
     updateEntryById: useCallback((id, changes) => ctrl.updateEntryById(id, changes), [ctrl]),
     deleteEntryById: useCallback((id) => ctrl.deleteEntryById(id), [ctrl]),
     replaceEntries: useCallback((nextList) => ctrl.replaceEntries(nextList), [ctrl]),
+    syncLocale: useCallback(() => ctrl.syncLocale(), [ctrl]),
   };
 }

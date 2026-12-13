@@ -22,11 +22,12 @@ function isCalendarDate(value) {
 }
 
 /**
- * Formats a YYYY-MM-DD date into Hindi day + month (and optional year).
+ * Formats a YYYY-MM-DD date into day + month (and optional year) for the given locale.
  */
-export function formatHindiDate(dateString, { includeYear = true } = {}) {
+export function formatCalendarDate(dateString, { includeYear = true, locale = 'hi' } = {}) {
   if (!isCalendarDate(dateString)) return dateString || '';
-  return new Intl.DateTimeFormat('hi-IN', {
+  const intlLocale = String(locale).toLowerCase().startsWith('en') ? 'en-IN' : 'hi-IN';
+  return new Intl.DateTimeFormat(intlLocale, {
     day: 'numeric',
     month: 'long',
     ...(includeYear ? { year: 'numeric' } : {}),
@@ -35,16 +36,31 @@ export function formatHindiDate(dateString, { includeYear = true } = {}) {
 }
 
 /**
+ * Formats a YYYY-MM-DD date into Hindi day + month (and optional year).
+ */
+export function formatHindiDate(dateString, { includeYear = true } = {}) {
+  return formatCalendarDate(dateString, { includeYear, locale: 'hi' });
+}
+
+/**
+ * Formats a YYYY-MM-DD date readably for speech and confirmation UI in Hindi or English.
+ */
+export function formatReadableDate(dateStr, todayStr = getLocalDateString(), locale = 'hi') {
+  const isEn = String(locale).toLowerCase().startsWith('en');
+  if (!dateStr || dateStr === todayStr) return isEn ? 'Today' : 'आज';
+  if (isCalendarDate(todayStr)) {
+    const [y, m, d] = todayStr.split('-').map(Number);
+    const yesterday = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+    if (dateStr === yesterday) return isEn ? 'Yesterday' : 'कल';
+  }
+  const includeYear = !isCalendarDate(todayStr) || dateStr.slice(0, 4) !== todayStr.slice(0, 4);
+  return formatCalendarDate(dateStr, { includeYear, locale: isEn ? 'en' : 'hi' });
+}
+
+/**
  * Formats a YYYY-MM-DD date readably in Hindi for speech and confirmation UI:
  * "आज" / "कल", otherwise day + Hindi month name (plus year only if different from today's).
  */
 export function formatReadableHindiDate(dateStr, todayStr = getLocalDateString()) {
-  if (!dateStr || dateStr === todayStr) return 'आज';
-  if (isCalendarDate(todayStr)) {
-    const [y, m, d] = todayStr.split('-').map(Number);
-    const yesterday = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
-    if (dateStr === yesterday) return 'कल';
-  }
-  const includeYear = !isCalendarDate(todayStr) || dateStr.slice(0, 4) !== todayStr.slice(0, 4);
-  return formatHindiDate(dateStr, { includeYear });
+  return formatReadableDate(dateStr, todayStr, 'hi');
 }

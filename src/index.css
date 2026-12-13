@@ -41,15 +41,24 @@
 }
 
 html, body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
   background-color: var(--bg-primary);
   color: var(--text-main);
   font-family: var(--font-base);
   font-size: 16px;
   line-height: 1.45;
-  min-height: 100vh;
   display: flex;
   justify-content: center;
   align-items: flex-start;
+}
+
+#root {
+  width: 100%;
+  max-width: 440px;
+  height: 100%;
 }
 
 /* Base App Shell container designed around 390px mobile viewport */
@@ -58,20 +67,21 @@ html, body {
   max-width: 440px;
   height: 100vh;
   height: 100dvh;
-  min-height: 100vh;
+  min-height: 0;
   background-color: var(--bg-primary);
   display: flex;
   flex-direction: column;
   position: relative;
   overflow: hidden;
-  padding-bottom: 164px; /* Space for fixed microphone and bottom navigation */
 }
 
 /* Header */
 .app-header {
+  flex: 0 0 auto;
   background-color: var(--card-bg);
   border-bottom: 1.5px solid var(--border-color);
   padding: 14px 18px;
+  padding-top: calc(14px + env(safe-area-inset-top, 0px));
   position: sticky;
   top: 0;
   z-index: 20;
@@ -136,6 +146,43 @@ html, body {
   border: 1px solid var(--border-accent);
 }
 
+.language-selector {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background-color: var(--bg-surface-soft);
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
+
+.language-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-base);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1.2;
+}
+
+.language-option.is-active {
+  background-color: var(--pink-tint);
+  color: var(--deep-plum);
+}
+
+.language-option:focus-visible {
+  outline: 2px solid var(--deep-plum);
+  outline-offset: 2px;
+}
+
 .lang-dot {
   width: 7px;
   height: 7px;
@@ -177,9 +224,10 @@ html, body {
 
 /* Main Content Body */
 .main-content {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   padding: 16px 16px calc(60px + 68px + env(safe-area-inset-bottom, 0px) + 24px);
   display: flex;
@@ -1803,6 +1851,15 @@ html, body {
 
 /* ── Print Stylesheet ───────────────────────────────────────────── */
 @media print {
+  html, body {
+    height: auto;
+    overflow: visible;
+  }
+
+  #root {
+    height: auto;
+  }
+
   body {
     background: var(--card-bg);
     color: var(--print-ink);

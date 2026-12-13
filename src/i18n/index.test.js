@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import hi from './hi';
-import { t } from './index';
+import en from './en';
+import { getLocale, getSpeechLang, setLocale, t } from './index';
 
 const sourceRoot = join(process.cwd(), 'src');
 
@@ -14,7 +15,33 @@ function getSourceFiles(directory) {
   });
 }
 
-describe('Hindi translations', () => {
+describe('Hindi and English translations', () => {
+  afterEach(() => {
+    setLocale('hi');
+  });
+
+  it('defines an English string for every Hindi key', () => {
+    const missingInEn = Object.keys(hi).filter(
+      (key) => typeof en[key] !== 'string' || en[key].trim() === ''
+    );
+    expect(missingInEn).toEqual([]);
+  });
+
+  it('switches locale and speech language cleanly', () => {
+    expect(getLocale()).toBe('hi');
+    expect(getSpeechLang()).toBe('hi-IN');
+
+    setLocale('en');
+    expect(getLocale()).toBe('en');
+    expect(getSpeechLang()).toBe('en-IN');
+    expect(t('nav_home')).toBe('Home');
+
+    setLocale('hi-IN');
+    expect(getLocale()).toBe('hi');
+    expect(getSpeechLang()).toBe('hi-IN');
+    expect(t('nav_home')).toBe('होम');
+  });
+
   it('defines a Hindi string for every literal t() key in src', () => {
     const missingKeys = new Set();
     const translationCall = /\bt\s*\(\s*(['"])([^'"]+)\1/g;

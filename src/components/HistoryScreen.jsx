@@ -7,14 +7,14 @@ import {
 } from '../lib/ledger';
 import { filterHistoryEntries } from '../lib/history';
 import { exportJson, importJson } from '../lib/storage';
-import { formatReadableHindiDate, getLocalDateString } from '../lib/localDate';
+import { formatReadableDate, getLocalDateString } from '../lib/localDate';
 import { parseConfirmation } from '../lib/parser';
 import { useSpeakOnTransition } from '../hooks/useSpeakOnTransition';
 import { siteKey } from '../lib/siteMatch';
 import * as speechInput from '../lib/speechInput';
 import * as speechOutput from '../lib/speechOutput';
 import { EditEntryForm } from './EditEntryForm';
-import { t } from '../i18n';
+import { getLocale, getSpeechLang, t } from '../i18n';
 import {
   WorkIcon,
   PaymentIcon,
@@ -135,7 +135,7 @@ export const HistoryScreen = ({
         : t('history_type_advance');
     return t('history_delete_confirm_q', {
       type,
-      date: formatReadableHindiDate(entry.date),
+      date: formatReadableDate(entry.date, undefined, getLocale()),
       amount: formatRupee(entry.amount),
     });
   };
@@ -221,7 +221,7 @@ export const HistoryScreen = ({
       setDeleteSpeechPlaying(false);
     } else {
       setDeleteSpeechPlaying(true);
-      speechOutput.speak(confirmText, { lang: 'hi-IN' }).finally(() => {
+      speechOutput.speak(confirmText, { lang: getSpeechLang() }).finally(() => {
         setDeleteSpeechPlaying(false);
       });
     }
@@ -301,15 +301,17 @@ export const HistoryScreen = ({
 
   const speakBackupExplanation = async (text) => {
     setBackupSpeechFallback('');
-    const result = await speechOutput.speak(text, { lang: 'hi-IN' });
+    const result = await speechOutput.speak(text, { lang: getSpeechLang() });
     if (!result.spoken && result.reason !== 'cancelled') {
       setBackupSpeechFallback(text);
     }
   };
 
   const speakVisibleSummary = async () => {
+    const speechLang = getSpeechLang();
+    const sentenceEnd = getLocale() === 'en' ? '.' : '।';
     if (!filteredEntries.length) {
-      await speechOutput.speak(t('history_voice_empty'), { lang: 'hi-IN' });
+      await speechOutput.speak(t('history_voice_empty'), { lang: speechLang });
       return;
     }
     const balance = pendingStatus(filteredEntries);
@@ -324,21 +326,26 @@ export const HistoryScreen = ({
         : entry.type === 'payment'
           ? t('history_type_payment')
           : t('history_type_advance');
-      return `${entry.date}, ${entry.site || t('history_voice_no_site')}, ${type}, ${entry.amount} रुपये`;
+      return t('history_summary_entry', {
+        date: entry.date,
+        site: entry.site || t('history_voice_no_site'),
+        type,
+        amount: entry.amount,
+      });
     });
     const summaryParts = [
       t('history_voice_show_count', { count: filteredEntries.length }),
       t('history_voice_show_earned', { amount: totalEarned(filteredEntries) }),
       t('history_voice_show_received', { amount: totalReceived(filteredEntries) }),
       balanceText,
-      ...entryTexts.map((text) => `${text}।`),
+      ...entryTexts.map((text) => `${text}${sentenceEnd}`),
     ];
     if (filteredEntries.length > 5) {
       summaryParts.push(t('history_voice_remaining_entries', {
         count: filteredEntries.length - 5,
       }));
     }
-    await speechOutput.speak(summaryParts.join(' '), { lang: 'hi-IN' });
+    await speechOutput.speak(summaryParts.join(' '), { lang: speechLang });
   };
 
   const startDeleteVoiceConfirmation = () => {
@@ -346,7 +353,7 @@ export const HistoryScreen = ({
     setDeleteVoiceMessage('');
     resetDeleteTimer();
     const started = speechInput.start({
-      lang: 'hi-IN',
+      lang: getSpeechLang(),
       onFinal: (transcript) => {
         setIsDeleteListening(false);
         if (parseConfirmation(transcript) === 'yes') {
@@ -651,7 +658,7 @@ export const HistoryScreen = ({
         <div className="history-groups">
           {groups.map((group) => (
             <section key={group.date} className="history-date-group">
-              <h3 className="history-date-heading">{formatReadableHindiDate(group.date)}</h3>
+              <h3 className="history-date-heading">{formatReadableDate(group.date, undefined, getLocale())}</h3>
               <div className="history-items-list">
                 {group.items.map((item) => {
                   const isWork = item.type === 'work';
@@ -728,7 +735,7 @@ export const HistoryScreen = ({
                           <dl className="history-delete-details" id={`history-delete-details-${item.id}`}>
                             <div><dt>{t('confirm_field_type')}</dt><dd>{typeLabel}</dd></div>
                             <div><dt>{t('confirm_field_amount')}</dt><dd>₹{formatRupee(item.amount)}</dd></div>
-                            <div><dt>{t('confirm_field_date')}</dt><dd>{formatReadableHindiDate(item.date)}</dd></div>
+                            <div><dt>{t('confirm_field_date')}</dt><dd>{formatReadableDate(item.date, undefined, getLocale())}</dd></div>
                             <div><dt>{t('confirm_field_site')}</dt><dd>{item.site || t('confirm_site_missing')}</dd></div>
                           </dl>
                           <p className="history-delete-question" id={`history-delete-title-${item.id}`}>
