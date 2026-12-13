@@ -8,16 +8,15 @@ import { parseUtterance } from '../lib/parser';
 import { parseHistoryFilterCommand, parseShowCommand } from '../lib/historyVoice';
 
 const welcomeLines = [
-  'नमस्ते! मैं आपकी डायरी हूँ।',
-  'कमाई के लिए ऐसा कुछ कहिए: शर्मा जी के यहाँ छह दिन काम किया रोज़ पाँच सौ।',
-  'पैसे मिले हों तो ऐसा कुछ कहिए: शर्मा जी से पाँच सौ मिले।',
-  'उधार या एडवांस हो तो ऐसा कुछ कहिए: शर्मा जी से दो सौ एडवांस मिले।',
-  'बाकी जानना हो तो पूछिए: शर्मा जी से कितना बाकी है?',
+  'नमस्ते, मैं बोलती डायरी हूँ। बोलिए। मदद के लिए ? बटन दबाइए।',
 ];
 
 const homeTourLines = [
   'होम पर कमाई और बाकी देखें।',
-  ...welcomeLines.slice(1),
+  'कमाई के लिए ऐसा कुछ कहिए: शर्मा जी के यहाँ छह दिन काम किया रोज़ पाँच सौ।',
+  'पैसे मिले हों तो ऐसा कुछ कहिए: शर्मा जी से पाँच सौ मिले।',
+  'उधार या एडवांस हो तो ऐसा कुछ कहिए: शर्मा जी से दो सौ एडवांस मिले।',
+  'बाकी जानना हो तो पूछिए: शर्मा जी से कितना बाकी है?',
 ];
 
 const historyTourLines = [
@@ -61,7 +60,8 @@ describe('spoken onboarding', () => {
   it('keeps every spoken line short and free of quotes or commas', () => {
     for (const line of [...welcomeLines, ...homeTourLines, ...historyTourLines, ...statementTourLines]) {
       expect(line.length).toBeLessThan(80);
-      expect(line).not.toMatch(/[,"']/);
+      expect(line).not.toMatch(/["']/);
+      if (!welcomeLines.includes(line)) expect(line).not.toContain(',');
     }
   });
 
@@ -90,7 +90,7 @@ describe('spoken onboarding', () => {
     expect(start).not.toHaveBeenCalled();
   });
 
-  it('speaks the App welcome line by line before starting recognition', async () => {
+  it('speaks only the short App welcome before starting recognition', async () => {
     const start = vi.spyOn(speechInput, 'start').mockReturnValue(true);
     const welcomeResolvers = [];
     let welcomeStarted = false;

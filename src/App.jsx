@@ -116,15 +116,7 @@ export const App = () => {
   const voiceRequestNonceRef = useRef(0);
   const voiceFlow = useVoiceFlow({
     getLocale: () => localeRef.current,
-    getWelcomeLines: () => [
-      t('onboarding_welcome_intro'),
-      ...[
-        ['onboarding_label_work', 'onboarding_example_work'],
-        ['onboarding_label_payment', 'onboarding_example_payment'],
-        ['onboarding_label_advance', 'onboarding_example_advance'],
-        ['onboarding_label_balance', 'onboarding_example_balance'],
-      ].map(([labelKey, exampleKey]) => `${t(labelKey)} ${t(exampleKey)}`),
-    ],
+    getWelcomeLines: () => [t('onboarding_welcome_intro')],
     getRetryExample: () => t({
       home: 'onboarding_home_example_1',
       history: 'onboarding_history_example_1',
