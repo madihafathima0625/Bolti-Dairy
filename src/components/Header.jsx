@@ -64,7 +64,7 @@ export const Header = ({
             data-testid="header-help-btn"
             onClick={onHelpToggle}
           >
-            <span aria-hidden="true">?</span>
+            <span aria-hidden="true">{t('help_toggle')}</span>
           </button>
         </div>
       </div>
