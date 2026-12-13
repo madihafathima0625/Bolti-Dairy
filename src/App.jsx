@@ -96,7 +96,6 @@ export const App = () => {
   const visitedToursRef = useRef(new Set());
   const tourSpeakingRef = useRef(false);
   const tourSequenceRef = useRef(0);
-  const tourTimerRef = useRef(null);
   const [historyType, setHistoryType] = useState('all');
   const [historySite, setHistorySite] = useState('');
   const [historyPeriod, setHistoryPeriod] = useState('all');
@@ -264,11 +263,6 @@ export const App = () => {
   }, []);
 
   const handleUserActionCapture = (event) => {
-    if (tourTimerRef.current !== null) {
-      clearTimeout(tourTimerRef.current);
-      tourTimerRef.current = null;
-      visitedToursRef.current.add(activeTabRef.current);
-    }
     cancelSequence(tourSequenceRef, tourSpeakingRef);
     const result = prepareForUserAction(
       event.target,
@@ -429,33 +423,32 @@ export const App = () => {
 
   const renderHelpPanel = () => {
     const isOpen = helpOpenTab === activeTab;
+    const hasHelpVoice = speechOutput.hasVoice(getSpeechLang(locale));
     return (
       <section className="tab-help-panel" aria-label={t('onboarding_examples_title')}>
         {isOpen && (
           <div className="onboarding-card" id={`tab-help-content-${activeTab}`}>
-            <div className="onboarding-card-heading">
-              <h2>{t('onboarding_examples_title')}</h2>
-              {speechOutput.hasVoice(getSpeechLang(locale)) && (
-                <button
-                  type="button"
-                  className="speaker-icon-btn onboarding-replay-btn"
-                  aria-label={t('onboarding_replay')}
-                  onClick={() => void speakSequence(tourLines, tourSequenceRef, tourSpeakingRef)}
-                >
-                  <SpeakerIcon size={18} />
-                </button>
+            <div className="onboarding-intro">
+              <div className="onboarding-card-heading">
+                <h2>{t('onboarding_examples_title')}</h2>
+                {hasHelpVoice && (
+                  <button
+                    type="button"
+                    className="speaker-icon-btn onboarding-replay-btn"
+                    aria-label={t('onboarding_replay')}
+                    onClick={() => {
+                      cancelSequence(tourSequenceRef, tourSpeakingRef);
+                      void speakSequence(tourLines, tourSequenceRef, tourSpeakingRef);
+                    }}
+                  >
+                    <SpeakerIcon size={18} />
+                  </button>
+                )}
+              </div>
+              {activeTab === 'home' && (
+                <p className="onboarding-tab-tip">{t('onboarding_home_intro')}</p>
               )}
             </div>
-            {activeTab === 'home' && (
-              <p className="onboarding-tab-tip">{t('onboarding_home_intro')}</p>
-            )}
-            {activeTab === 'home' && (
-              <div className="voice-helper-card">
-                <p className="voice-examples">
-                  {t('mic_examples_intro')} {t('mic_example_1')} • {t('mic_example_2')} • {t('mic_example_3')}
-                </p>
-              </div>
-            )}
             <div className="onboarding-example-list">
               {tourExamples.map(({ label, example }) => (
                 <article className="onboarding-example-card" key={`${label}:${example}`}>
@@ -464,22 +457,30 @@ export const App = () => {
                 </article>
               ))}
             </div>
-            <p className="local-only-footer" data-testid="local-only-notice">
-              {t('notice_local_only_backup')}
-            </p>
-            <p className="local-only-footer help-legal-disclaimer" data-testid="help-legal-disclaimer">
-              {t('help_self_recorded_notice')}
-            </p>
-            <div className="help-privacy-notice" data-testid="privacy-help-notice">
-              <p>{t('privacy_mic_notice')}</p>
-              <button
-                type="button"
-                className="speaker-icon-btn"
-                aria-label={t('privacy_notice_speak')}
-                onClick={() => showAndSpeak(t('privacy_mic_notice'))}
-              >
-                <SpeakerIcon size={18} />
-              </button>
+            <div className="help-notices-box">
+              <h3 className="help-notices-heading">{t('help_notices_title')}</h3>
+              <p className="local-only-footer" data-testid="local-only-notice">
+                {t('notice_local_only_backup')}
+              </p>
+              <p className="local-only-footer help-legal-disclaimer" data-testid="help-legal-disclaimer">
+                {t('help_self_recorded_notice')}
+              </p>
+              <div className="help-privacy-notice" data-testid="privacy-help-notice">
+                <p>{t('privacy_mic_notice')}</p>
+                {hasHelpVoice && (
+                  <button
+                    type="button"
+                    className="speaker-icon-btn"
+                    aria-label={t('privacy_notice_speak')}
+                    onClick={() => {
+                      cancelSequence(tourSequenceRef, tourSpeakingRef);
+                      void showAndSpeak(t('privacy_mic_notice'));
+                    }}
+                  >
+                    <SpeakerIcon size={18} />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -515,31 +516,8 @@ export const App = () => {
   const tourLineSignature = JSON.stringify(tourLines);
 
   useEffect(() => {
-    if (visitedToursRef.current.has(activeTab)) return undefined;
-    if (
-      importantMessages.length > 0 ||
-      isSpeaking ||
-      noHindiVoice ||
-      !speechOutput.hasVoice(getSpeechLang(locale))
-    ) {
-      visitedToursRef.current.add(activeTab);
-      return undefined;
-    }
-
-    const timerId = setTimeout(() => {
-      if (tourTimerRef.current !== timerId) return;
-      tourTimerRef.current = null;
-      if (visitedToursRef.current.has(activeTab)) return;
-      visitedToursRef.current.add(activeTab);
-      void speakSequence(tourLines, tourSequenceRef, tourSpeakingRef);
-    }, 0);
-    tourTimerRef.current = timerId;
-
+    visitedToursRef.current.add(activeTab);
     return () => {
-      if (tourTimerRef.current === timerId) {
-        clearTimeout(timerId);
-        tourTimerRef.current = null;
-      }
       cancelSequence(tourSequenceRef, tourSpeakingRef);
     };
   }, [activeTab, importantMessageSignature, importantMessages.length, isSpeaking, noHindiVoice, tourLineSignature]);

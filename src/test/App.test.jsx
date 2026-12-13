@@ -80,7 +80,7 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText(/उदा\. बोलें:/)).toBeInTheDocument();
+    expect(screen.getByText('कमाई के लिए ऐसा कुछ कहिए:')).toBeInTheDocument();
   });
 
   it('opens help on a tab’s first visit and collapses it when returning', () => {
@@ -154,8 +154,7 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
     render(<App />);
 
-    await waitFor(() => expect(speak).toHaveBeenCalledTimes(5));
-    speak.mockClear();
+    expect(speak).not.toHaveBeenCalled();
     const helpButton = screen.getByRole('button', { name: 'मदद' });
     fireEvent.click(helpButton);
     expect(screen.queryByRole('button', { name: 'उदाहरण सुनो' })).not.toBeInTheDocument();
@@ -484,6 +483,7 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
 
   it('shows privacy and self-recorded disclaimers in the expanded help panel, not at the bottom of main', () => {
     vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
+    vi.spyOn(speechOutput, 'hasVoice').mockReturnValue(true);
     render(<App />);
 
     const main = screen.getByRole('main');

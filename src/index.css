@@ -312,7 +312,16 @@ html, body {
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   background: var(--card-bg);
-  padding: 10px 12px;
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.onboarding-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .onboarding-card-heading {
@@ -320,7 +329,6 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 4px;
   color: var(--deep-plum);
 }
 
@@ -329,15 +337,14 @@ html, body {
 }
 
 .onboarding-tab-tip {
-  margin-bottom: 6px;
   color: var(--text-muted);
-  font-size: 0.82rem;
+  font-size: 0.85rem;
 }
 
 .onboarding-example-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 12px;
 }
 
 .onboarding-example-card {
@@ -496,31 +503,45 @@ html, body {
   gap: 8px;
 }
 
+.help-notices-box {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-soft);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.help-notices-heading {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--deep-plum);
+}
+
 .help-privacy-notice {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: 0.7rem;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.875rem;
   color: var(--text-muted);
-  line-height: 1.35;
-  text-align: center;
+  line-height: 1.4;
+  text-align: left;
 }
 
 .help-privacy-notice p {
+  flex: 1;
   min-width: 0;
 }
 
-.local-only-footer {
-  margin-top: 6px;
-  color: var(--text-muted);
-  font-size: 0.74rem;
-  line-height: 1.35;
-  text-align: center;
-}
-
+.local-only-footer,
 .help-legal-disclaimer {
-  font-weight: 600;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
 }
 
 .help-privacy-notice .speaker-icon-btn {
@@ -528,6 +549,7 @@ html, body {
   min-height: 36px;
   width: 36px;
   height: 36px;
+  flex-shrink: 0;
 }
 
 .quick-ask-secondary {

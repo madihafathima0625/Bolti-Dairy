@@ -41,6 +41,7 @@ describe('spoken important messages', () => {
   it('speaks the help-panel privacy notice only when its speaker is pressed', async () => {
     const { speak } = spyOnSpeech();
     vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
+    vi.spyOn(speechOutput, 'hasVoice').mockReturnValue(true);
     render(<App />);
 
     const notice = screen.getByTestId('privacy-help-notice');

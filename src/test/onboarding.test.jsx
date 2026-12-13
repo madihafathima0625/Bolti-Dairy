@@ -65,27 +65,28 @@ describe('spoken onboarding', () => {
     }
   });
 
-  it('speaks each tab tour as ordered short lines once per session', async () => {
+  it('speaks each tab tour only after its Help speaker is pressed', async () => {
     const speechInput = await import('../lib/speechInput');
     const start = vi.spyOn(speechInput, 'start').mockReturnValue(true);
     render(<StrictMode><App /></StrictMode>);
 
-    await waitFor(() => {
-      expect(speechOutput.speak.mock.calls.map(([text]) => text)).toEqual(homeTourLines);
-    });
+    expect(speechOutput.speak).not.toHaveBeenCalled();
+    const spokenLines = [];
+    const replayActiveTour = async (lines) => {
+      fireEvent.click(screen.getByRole('button', { name: 'उदाहरण सुनो' }));
+      spokenLines.push(...lines);
+      await waitFor(() => {
+        expect(speechOutput.speak.mock.calls.map(([text]) => text)).toEqual(spokenLines);
+      });
+    };
+
+    await replayActiveTour(homeTourLines);
     fireEvent.click(screen.getByRole('button', { name: 'काम का इतिहास' }));
-    await waitFor(() => {
-      expect(speechOutput.speak.mock.calls.slice(homeTourLines.length).map(([text]) => text))
-        .toEqual(historyTourLines);
-    });
+    expect(speechOutput.speak.mock.calls.map(([text]) => text)).toEqual(spokenLines);
+    await replayActiveTour(historyTourLines);
     fireEvent.click(screen.getByRole('button', { name: 'खाता पर्ची और हिसाब' }));
-    await waitFor(() => {
-      expect(speechOutput.speak.mock.calls.slice(homeTourLines.length + historyTourLines.length)
-        .map(([text]) => text)).toEqual(statementTourLines);
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'होम स्क्रीन' }));
-    expect(speechOutput.speak.mock.calls.map(([text]) => text))
-      .toEqual([...homeTourLines, ...historyTourLines, ...statementTourLines]);
+    expect(speechOutput.speak.mock.calls.map(([text]) => text)).toEqual(spokenLines);
+    await replayActiveTour(statementTourLines);
     expect(start).not.toHaveBeenCalled();
   });
 
@@ -102,10 +103,8 @@ describe('spoken onboarding', () => {
     });
     render(<App />);
 
-    await waitFor(() => {
-      expect(speechOutput.speak.mock.calls.map(([text]) => text)).toEqual(homeTourLines);
-    });
-    const welcomeStart = speechOutput.speak.mock.calls.length;
+    expect(speechOutput.speak).not.toHaveBeenCalled();
+    const welcomeStart = 0;
     fireEvent.click(screen.getByTestId('global-mic-button'));
     fireEvent.click(screen.getByTestId('mic-consent-accept'));
 
@@ -130,14 +129,12 @@ describe('spoken onboarding', () => {
     const workLabel = screen.getByText('कमाई के लिए ऐसा कुछ कहिए:');
     expect(workLabel.tagName).toBe('STRONG');
     expect(workLabel.parentElement).toHaveTextContent('शर्मा जी के यहाँ छह दिन काम किया रोज़ पाँच सौ।');
+    expect(speechOutput.speak).not.toHaveBeenCalled();
     const replay = screen.getByRole('button', { name: 'उदाहरण सुनो' });
     fireEvent.click(replay);
 
     await waitFor(() => {
-      expect(speechOutput.speak.mock.calls.map(([text]) => text)).toEqual([
-        ...homeTourLines,
-        ...homeTourLines,
-      ]);
+      expect(speechOutput.speak.mock.calls.map(([text]) => text)).toEqual(homeTourLines);
     });
   });
 
@@ -147,6 +144,7 @@ describe('spoken onboarding', () => {
 
     expect(await screen.findByText('ऐसे बोलकर देखो')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'उदाहरण सुनो' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'गोपनीयता सूचना सुनें' })).not.toBeInTheDocument();
     expect(speechOutput.speak).not.toHaveBeenCalled();
   });
 
@@ -156,6 +154,8 @@ describe('spoken onboarding', () => {
       finishSpeech = resolve;
     }));
     render(<App />);
+    expect(speechOutput.speak).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'उदाहरण सुनो' }));
     await waitFor(() => expect(speechOutput.speak).toHaveBeenCalledTimes(1));
 
     fireEvent.click(screen.getByTestId('local-only-notice'));
@@ -164,7 +164,31 @@ describe('spoken onboarding', () => {
     await waitFor(() => expect(speechOutput.speak).toHaveBeenCalledTimes(1));
   });
 
-  it('skips the tab tour while a storage warning is active', async () => {
+  it('cancels a running tour before the Help privacy speaker speaks', async () => {
+    let finishTour;
+    speechOutput.speak
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        finishTour = resolve;
+      }))
+      .mockResolvedValue({ spoken: true });
+    render(<App />);
+
+    expect(speechOutput.speak).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'उदाहरण सुनो' }));
+    await waitFor(() => expect(speechOutput.speak).toHaveBeenCalledTimes(1));
+
+    const noticeText = screen.getByTestId('privacy-help-notice').querySelector('p').textContent;
+    fireEvent.click(screen.getByRole('button', { name: 'गोपनीयता सूचना सुनें' }));
+
+    expect(speechOutput.cancel).toHaveBeenCalled();
+    await waitFor(() => expect(speechOutput.speak).toHaveBeenCalledTimes(2));
+    expect(speechOutput.speak).toHaveBeenLastCalledWith(noticeText, { lang: 'hi-IN' });
+
+    finishTour?.({ spoken: true });
+    await waitFor(() => expect(speechOutput.speak).toHaveBeenCalledTimes(2));
+  });
+
+  it('does not auto-play a tour with a storage warning, but permits explicit replay', async () => {
     window.localStorage.setItem('bolti-diary:v1', 'not-json');
     render(<App />);
 
@@ -174,8 +198,12 @@ describe('spoken onboarding', () => {
         { lang: 'hi-IN' }
       );
     });
-    expect(speechOutput.speak.mock.calls.some(([text]) =>
-      text.includes('शर्मा जी के यहाँ छह दिन काम किया')
-    )).toBe(false);
+    const tourExample = 'शर्मा जी के यहाँ छह दिन काम किया';
+    expect(speechOutput.speak.mock.calls.some(([text]) => text.includes(tourExample))).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'उदाहरण सुनो' }));
+    await waitFor(() => {
+      expect(speechOutput.speak.mock.calls.some(([text]) => text.includes(tourExample))).toBe(true);
+    });
   });
 });

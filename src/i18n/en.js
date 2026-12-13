@@ -38,6 +38,7 @@ const en = {
   onboarding_examples_title: 'Try saying',
   onboarding_replay: 'Listen to examples',
   help_toggle: 'Help',
+  help_notices_title: 'Important notes',
   onboarding_welcome_intro: 'Hello! I am your diary.',
   onboarding_home_intro: 'See your earnings and balance on Home.',
   onboarding_label_work: 'To record work say something like:',

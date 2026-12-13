@@ -40,6 +40,7 @@ const hi = {
   onboarding_examples_title: 'ऐसे बोलकर देखो',
   onboarding_replay: 'उदाहरण सुनो',
   help_toggle: 'मदद',
+  help_notices_title: 'ज़रूरी जानकारी',
   onboarding_welcome_intro: 'नमस्ते! मैं आपकी डायरी हूँ।',
   onboarding_home_intro: 'होम पर कमाई और बाकी देखें।',
   onboarding_label_work: 'कमाई के लिए ऐसा कुछ कहिए:',
