@@ -19,6 +19,7 @@ const formatRupee = (num) => {
 export const FinancialSummary = ({
   summary,
   pendingInfo,
+  hasEntries = true,
   testIdPrefix = 'tile',
   labels = {
     earned: 'tile_earned_label',
@@ -40,8 +41,10 @@ export const FinancialSummary = ({
   const displayPending =
     pendingInfo !== undefined ? pendingInfo.amount : Math.abs(pendingAmount);
 
-  const pendingBalanceKey =
-    pendingState === 'settled'
+  const isEmptyState = !hasEntries && pendingState === 'settled';
+  const pendingBalanceKey = isEmptyState
+    ? 'balance_no_entries'
+    : pendingState === 'settled'
       ? 'balance_settled'
       : pendingState === 'advance_outstanding'
         ? 'balance_advance_outstanding'
@@ -73,11 +76,13 @@ export const FinancialSummary = ({
   const earnedSpeech = t('tile_speak_earned', { amount: totalEarned });
   const receivedSpeech = t('tile_speak_received', { amount: amountReceived });
   const pendingSpeech = t(
-    pendingState === 'settled'
-      ? 'tile_speak_pending_settled'
-      : pendingState === 'advance_outstanding'
-        ? 'tile_speak_pending_advance'
-        : 'tile_speak_pending_owed',
+    isEmptyState
+      ? 'balance_no_entries'
+      : pendingState === 'settled'
+        ? 'tile_speak_pending_settled'
+        : pendingState === 'advance_outstanding'
+          ? 'tile_speak_pending_advance'
+          : 'tile_speak_pending_owed',
     { amount: displayPending }
   );
 

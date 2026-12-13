@@ -182,9 +182,10 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
     const start = vi.spyOn(speechInput, 'start').mockReturnValue(true);
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
     fireEvent.click(screen.getByLabelText('काम का इतिहास'));
     fireEvent.click(screen.getByTestId('global-mic-button'));
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('mic-consent-accept'));
 
     await waitFor(() => expect(start).toHaveBeenCalled());
   });
@@ -205,14 +206,16 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
 
       try {
         render(<App />);
-        fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
         fireEvent.click(screen.getByTestId('global-mic-button'));
+        fireEvent.click(screen.getByTestId('mic-consent-accept'));
 
         if (online) {
-          await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+          await waitFor(() => expect(start).toHaveBeenCalledTimes(1), { timeout: 3000 });
           expect(screen.queryByText('बोलने के लिए इंटरनेट चाहिए। अभी टाइप करें।')).not.toBeInTheDocument();
         } else {
-          expect(await screen.findByText('बोलने के लिए इंटरनेट चाहिए। अभी टाइप करें।')).toBeInTheDocument();
+          expect(
+            await screen.findByText('बोलने के लिए इंटरनेट चाहिए। अभी टाइप करें।', {}, { timeout: 3000 })
+          ).toBeInTheDocument();
           expect(start).not.toHaveBeenCalled();
         }
       } finally {
@@ -290,8 +293,8 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
 
     try {
       render(<App />);
-      fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
       fireEvent.click(screen.getByTestId('global-mic-button'));
+      fireEvent.click(screen.getByTestId('mic-consent-accept'));
       await waitFor(() => expect(handlers).toBeDefined());
       speak.mockClear();
 
@@ -453,31 +456,50 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     expect(screen.getByTestId('tile-pending-amount')).toHaveTextContent('₹2,700');
   });
 
-  it('shows and remembers the first-mic privacy notice', () => {
+  it('shows and remembers the one-time mic consent bottom sheet before recognition starts', async () => {
     vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
-    render(<App />);
-    expect(screen.getByTestId('privacy-notice')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
+    const start = vi.spyOn(speechInput, 'start').mockReturnValue(true);
+    const { unmount } = render(<App />);
+
     expect(screen.queryByTestId('privacy-notice')).not.toBeInTheDocument();
-    expect(screen.getByTestId('privacy-help-notice')).toBeInTheDocument();
-    expect(screen.queryByTestId('privacy-footer')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'आगे बढ़ें' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mic-consent-sheet')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('global-mic-button'));
+    expect(screen.getByTestId('mic-consent-sheet')).toBeInTheDocument();
+    expect(screen.getByTestId('mic-consent-accept')).toHaveTextContent('समझ गया');
+    expect(start).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('mic-consent-accept'));
+    expect(screen.queryByTestId('mic-consent-sheet')).not.toBeInTheDocument();
     expect(window.localStorage.getItem('bolti-diary:privacyNoticeSeen')).toBe('1');
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+
+    unmount();
+    render(<App />);
+    fireEvent.click(screen.getByTestId('global-mic-button'));
+    expect(screen.queryByTestId('mic-consent-sheet')).not.toBeInTheDocument();
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
   });
 
-  it('shows privacy notice only in the expanded help panel, not at the bottom of main', () => {
+  it('shows privacy and self-recorded disclaimers in the expanded help panel, not at the bottom of main', () => {
     vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
 
     const main = screen.getByRole('main');
     const helpPanel = main.querySelector('.tab-help-panel');
     const privacyNotice = screen.getByTestId('privacy-help-notice');
+    const legalDisclaimer = screen.getByTestId('help-legal-disclaimer');
 
     expect(screen.queryByTestId('privacy-footer')).not.toBeInTheDocument();
     expect(privacyNotice).toHaveTextContent(
       'आवाज़ पहचानने के लिए आपका ब्राउज़र आपकी आवाज़ इंटरनेट पर भेज सकता है। आपका हिसाब सिर्फ़ इस फोन में रहता है।'
     );
+    expect(legalDisclaimer).toHaveTextContent(
+      'यह हिसाब मज़दूर द्वारा स्वयं दर्ज किया गया है और कोई कानूनी प्रमाण नहीं है।'
+    );
     expect(helpPanel).toContainElement(privacyNotice);
+    expect(helpPanel).toContainElement(legalDisclaimer);
     expect(privacyNotice.parentElement.lastElementChild).toBe(privacyNotice);
     expect(screen.getByTestId('local-only-notice').parentElement).toBe(privacyNotice.parentElement);
     expect(document.querySelector('.app-footer')).not.toBeInTheDocument();
@@ -562,8 +584,8 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
     vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
     fireEvent.click(screen.getByRole('button', { name: 'साथी से बोलें' }));
+    fireEvent.click(screen.getByTestId('mic-consent-accept'));
     await waitFor(() => expect(recognition?.start).toHaveBeenCalledTimes(1));
 
     const abort = vi.spyOn(speechInput, 'abort');
@@ -735,7 +757,6 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
 
     try {
       render(<App />);
-      fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
 
       // Switch to History, edit e1 (500 -> 800), and delete e2 (200)
       fireEvent.click(screen.getByRole('button', { name: 'काम का इतिहास' }));
@@ -759,6 +780,7 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
 
       // Now record a new payment by voice and confirm — must NOT revert e1 or resurrect e2
       fireEvent.click(screen.getByRole('button', { name: 'साथी से बोलें' }));
+      fireEvent.click(screen.getByTestId('mic-consent-accept'));
       await waitFor(() => expect(speechInput.start).toHaveBeenCalled());
       await act(async () => {
         await handlers.onFinal('आज 100 रुपये मिले');
@@ -824,7 +846,6 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
 
     try {
       render(<App />);
-      fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
 
       // Switch to History and restore backup
       fireEvent.click(screen.getByRole('button', { name: 'काम का इतिहास' }));
@@ -850,6 +871,7 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
       });
 
       fireEvent.click(screen.getByRole('button', { name: 'साथी से बोलें' }));
+      fireEvent.click(screen.getByTestId('mic-consent-accept'));
       await waitFor(() => expect(speechInput.start).toHaveBeenCalled());
       await act(async () => {
         await handlers.onFinal('आज 200 रुपये मिले');
@@ -947,8 +969,8 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
 
     try {
       render(<App />);
-      fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
       fireEvent.click(screen.getByRole('button', { name: 'साथी से बोलें' }));
+      fireEvent.click(screen.getByTestId('mic-consent-accept'));
       await waitFor(() => expect(speechInput.start).toHaveBeenCalled());
 
       await act(async () => {
@@ -1023,8 +1045,8 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
 
     try {
       render(<App />);
-      fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
       fireEvent.click(screen.getByRole('button', { name: 'साथी से बोलें' }));
+      fireEvent.click(screen.getByTestId('mic-consent-accept'));
       await waitFor(() => expect(speechInput.start).toHaveBeenCalled());
 
       await act(async () => {
@@ -1177,8 +1199,8 @@ describe('Bolti Diary - Mobile Dashboard & Voice UI', () => {
       render(<App />);
       expect(screen.getByTestId('tile-earned')).toHaveTextContent('₹3,000');
 
-      fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
       fireEvent.click(screen.getByRole('button', { name: 'साथी से बोलें' }));
+      fireEvent.click(screen.getByTestId('mic-consent-accept'));
       await waitFor(() => expect(speechInput.start).toHaveBeenCalled());
 
       await act(async () => {

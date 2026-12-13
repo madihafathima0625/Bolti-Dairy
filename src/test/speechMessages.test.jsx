@@ -43,7 +43,6 @@ describe('spoken important messages', () => {
     vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
     const notice = screen.getByTestId('privacy-help-notice');
     const visibleMessage = notice.querySelector('p').textContent;
 
@@ -54,15 +53,16 @@ describe('spoken important messages', () => {
     expect(speak).toHaveBeenCalledWith(visibleMessage, { lang: 'hi-IN' });
   });
 
-  it('speaks the privacy notice only when its speaker button is pressed', async () => {
+  it('speaks the one-time consent sheet notice only when its speaker button is pressed', async () => {
     const { calls, speak } = spyOnSpeech();
     vi.spyOn(speechInput, 'isSupported').mockReturnValue(true);
     const { rerender } = render(<App />);
-    const notice = screen.getByTestId('privacy-notice');
-    const visibleMessage = notice.querySelector('p').textContent;
+    fireEvent.click(screen.getByTestId('global-mic-button'));
+    const sheet = screen.getByTestId('mic-consent-sheet');
+    const visibleMessage = sheet.querySelector('p').textContent;
 
     expect(speak).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'गोपनीयता सूचना सुनें' }));
+    fireEvent.click(screen.getByTestId('mic-consent-speak'));
 
     await waitFor(() => expect(speak).toHaveBeenCalledTimes(1));
     expect(speak).toHaveBeenCalledWith(visibleMessage, { lang: 'hi-IN' });
@@ -85,8 +85,8 @@ describe('spoken important messages', () => {
     });
 
     const { rerender } = render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
     fireEvent.click(screen.getByTestId('global-mic-button'));
+    fireEvent.click(screen.getByTestId('mic-consent-accept'));
     await waitFor(() => expect(recognitionHandlers).toBeDefined());
 
     speak.mockClear();
@@ -348,8 +348,8 @@ describe('spoken important messages', () => {
     });
 
     const { rerender } = render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
     fireEvent.click(screen.getByRole('button', { name: 'साथी से बोलें' }));
+    fireEvent.click(screen.getByTestId('mic-consent-accept'));
     await waitFor(() => expect(recognitionHandlers).toBeDefined());
 
     await act(async () => recognitionHandlers.onFinal('आज 350 रुपये काम किया'));

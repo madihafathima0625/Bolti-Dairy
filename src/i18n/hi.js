@@ -14,7 +14,7 @@ const hi = {
   app_tagline: 'आपका काम • आपकी कमाई • आपकी आवाज़',
   lang_badge: 'हिंदी',
   lang_hi_label: 'हिंदी',
-  lang_en_label: 'अंग्रेज़ी',
+  lang_en_label: 'English',
   lang_selector_label: 'भाषा चुनें',
   nav_aria_label: 'मुख्य नेविगेशन',
   nav_home_aria: 'होम स्क्रीन',
@@ -27,6 +27,7 @@ const hi = {
   /* ── Mic button / listening ──────────────────────────────────── */
   mic_label: 'बोलकर दर्ज करें',
   partner_mic_label: 'साथी से बोलें',
+  mic_tap_to_speak: 'बोलने के लिए दबाएँ',
   mic_listening: 'सुन रहा हूँ…',
   mic_speaking: 'बोल रहा हूँ…',
   mic_processing: 'समझ रहा हूँ…',
@@ -63,6 +64,9 @@ const hi = {
   privacy_mic_notice: 'आवाज़ पहचानने के लिए आपका ब्राउज़र आपकी आवाज़ इंटरनेट पर भेज सकता है। आपका हिसाब सिर्फ़ इस फोन में रहता है।',
   privacy_notice_speak: 'गोपनीयता सूचना सुनें',
   privacy_notice_dismiss: 'आगे बढ़ें',
+  mic_consent_title: 'आवाज़ से लिखने की सूचना',
+  mic_consent_accept: 'समझ गया',
+  help_self_recorded_notice: 'यह हिसाब मज़दूर द्वारा स्वयं दर्ज किया गया है और कोई कानूनी प्रमाण नहीं है।',
 
   /* ── Typed fallback ──────────────────────────────────────────── */
   type_input_placeholder: 'यहाँ टाइप करें…',
@@ -292,6 +296,7 @@ const hi = {
   summary_title: 'कुल हिसाब',
   balance_owed_to_worker: 'आपके ₹{amount} बाकी हैं। ठेकेदार को आपको ये पैसे देने हैं।',
   balance_settled: 'हिसाब पूरा है। कोई पैसा बाकी नहीं।',
+  balance_no_entries: 'अभी कोई हिसाब नहीं',
   balance_advance_outstanding: 'आपने ₹{amount} एडवांस ज़्यादा लिया है। ये आपकी आगे की कमाई से कटेगा।',
   quick_ask_title: 'जल्दी से पूछें',
   quick_ask_pending: 'कितने पैसे बाकी हैं?',
@@ -304,6 +309,7 @@ const hi = {
   activity_title: 'हाल की गतिविधियाँ',
   empty_state_title: 'अभी कोई प्रविष्टि नहीं है',
   empty_state_desc: 'ऊपर दिए गए माइक बटन पर टैप करें और बोलकर अपना काम या मजदूरी दर्ज करें।',
+  empty_state_example: 'जैसे: "आज 500 रुपये की दिहाड़ी की"',
 
   /* ── Edit form ───────────────────────────────────────────────── */
   edit_title: 'प्रविष्टि बदलें',

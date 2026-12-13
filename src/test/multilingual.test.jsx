@@ -56,11 +56,12 @@ describe('Multilingual Hindi / English voice and UI support', () => {
     const speakSpy = vi.spyOn(speechOutput, 'speak').mockResolvedValue({ spoken: true });
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
     fireEvent.click(screen.getByTestId('lang-option-en'));
     speakSpy.mockClear();
 
     fireEvent.click(screen.getByTestId('global-mic-button'));
+    expect(screen.getByTestId('mic-consent-accept')).toHaveTextContent('Got it');
+    fireEvent.click(screen.getByTestId('mic-consent-accept'));
 
     await waitFor(() => {
       expect(startSpy).toHaveBeenCalledWith(expect.objectContaining({ lang: 'en-IN' }));

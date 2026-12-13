@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { join, resolve } from 'node:path';
 import { readFileSync, readdirSync } from 'node:fs';
 import App from '../App';
+import { MicButton } from '../components/MicButton';
 import * as speechOutput from '../lib/speechOutput';
 import { clearMemoryStore, saveEntries } from '../lib/storage';
 import { AppErrorBoundary } from '../main';
@@ -64,9 +65,11 @@ describe('UI accessibility and quick asks', () => {
     expect(speakSpy).toHaveBeenCalledWith(answer, { lang: 'hi-IN' });
   });
 
-  it('renders no English UI text on Home apart from the app name', () => {
+  it('renders no English UI text on Home apart from the app name and language toggle', () => {
     render(<App />);
-    const text = (document.body.textContent || '').replace('बोलती डायरी', '');
+    const text = (document.body.textContent || '')
+      .replace('बोलती डायरी', '')
+      .replace('English', '');
     expect(text).not.toMatch(/[A-Za-z]/);
   });
 
@@ -90,5 +93,72 @@ describe('UI accessibility and quick asks', () => {
       /#[\da-f]{3,8}\b/i.test(readFileSync(path, 'utf8'))
     );
     expect(offenders).toEqual([]);
+  });
+
+  it('renders segmented language toggle labels with lang attributes', () => {
+    render(<App />);
+    const hiBtn = screen.getByTestId('lang-option-hi');
+    const enBtn = screen.getByTestId('lang-option-en');
+    expect(hiBtn).toHaveTextContent('हिंदी');
+    expect(enBtn).toHaveTextContent('English');
+    expect(hiBtn.querySelector('[lang="hi"]')).toHaveTextContent('हिंदी');
+    expect(enBtn.querySelector('[lang="en"]')).toHaveTextContent('English');
+  });
+
+  it('shows empty-ledger pending message with 0 entries and settled message when balanced', () => {
+    const { unmount } = render(<App />);
+    expect(screen.getByTestId('tile-pending-status')).toHaveTextContent('अभी कोई हिसाब नहीं');
+    expect(screen.getByTestId('empty-state-example')).toHaveTextContent('आज 500 रुपये की दिहाड़ी की');
+    fireEvent.click(screen.getByTestId('lang-option-en'));
+    expect(screen.getByTestId('tile-pending-status')).toHaveTextContent('No records yet');
+    unmount();
+
+    saveEntries([
+      {
+        id: 'w1',
+        type: 'work',
+        amount: 500,
+        date: '2026-11-28',
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: '2026-11-28T10:00:00.000Z',
+      },
+      {
+        id: 'p1',
+        type: 'payment',
+        amount: 500,
+        date: '2026-11-28',
+        site: 'शर्मा जी',
+        note: '',
+        createdAt: '2026-11-28T11:00:00.000Z',
+      },
+    ]);
+    render(<App />);
+    fireEvent.click(screen.getByTestId('lang-option-hi'));
+    expect(screen.getByTestId('tile-pending-status')).toHaveTextContent(
+      'हिसाब पूरा है। कोई पैसा बाकी नहीं।'
+    );
+  });
+
+  it('shows a short label under the floating mic and pulses only while listening', () => {
+    const { rerender } = render(<MicButton variant="floating" flowState="idle" />);
+    expect(screen.getByTestId('floating-mic-label')).toHaveTextContent('बोलने के लिए दबाएँ');
+    expect(screen.getByTestId('global-mic-button')).not.toHaveClass('is-listening');
+
+    rerender(<MicButton variant="floating" flowState="listening" />);
+    expect(screen.getByTestId('global-mic-button')).toHaveClass('is-listening');
+
+    rerender(<MicButton variant="floating" flowState="listening" isSpeaking />);
+    expect(screen.getByTestId('global-mic-button')).not.toHaveClass('is-listening');
+  });
+
+  it('places the compact "?" help toggle in the header next to the language toggle', () => {
+    render(<App />);
+    const header = document.querySelector('.app-header');
+    const helpBtn = screen.getByTestId('header-help-btn');
+    expect(header).toContainElement(helpBtn);
+    expect(helpBtn).toHaveAttribute('aria-label', 'मदद');
+    expect(helpBtn).toHaveTextContent('?');
+    expect(document.querySelector('.help-toggle-btn')).not.toBeInTheDocument();
   });
 });

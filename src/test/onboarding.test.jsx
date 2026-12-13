@@ -105,9 +105,9 @@ describe('spoken onboarding', () => {
     await waitFor(() => {
       expect(speechOutput.speak.mock.calls.map(([text]) => text)).toEqual(homeTourLines);
     });
-    fireEvent.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
     const welcomeStart = speechOutput.speak.mock.calls.length;
     fireEvent.click(screen.getByTestId('global-mic-button'));
+    fireEvent.click(screen.getByTestId('mic-consent-accept'));
 
     for (let index = 0; index < welcomeLines.length; index += 1) {
       await waitFor(() => {

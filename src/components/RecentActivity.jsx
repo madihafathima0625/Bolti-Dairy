@@ -37,6 +37,7 @@ export const RecentActivity = ({ records = [] }) => {
           </svg>
           <p className="empty-title">{t('empty_state_title')}</p>
           <p className="empty-desc">{t('empty_state_desc')}</p>
+          <p className="empty-example" data-testid="empty-state-example">{t('empty_state_example')}</p>
         </div>
       ) : (
         <div className="activity-list">

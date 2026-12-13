@@ -1,7 +1,13 @@
 import React from 'react';
 import { getLocale, t } from '../i18n';
 
-export const Header = ({ locale = getLocale(), onLocaleChange }) => {
+export const Header = ({
+  locale = getLocale(),
+  onLocaleChange,
+  isHelpOpen = false,
+  helpControlsId,
+  onHelpToggle,
+}) => {
   const activeLocale = locale === 'en' ? 'en' : 'hi';
 
   return (
@@ -23,31 +29,42 @@ export const Header = ({ locale = getLocale(), onLocaleChange }) => {
             <span className="app-tagline">{t('app_tagline')}</span>
           </div>
         </div>
-        <div
-          className="language-selector no-print"
-          role="group"
-          aria-label={t('lang_selector_label')}
-          data-testid="language-selector"
-        >
+        <div className="header-actions no-print">
+          <div
+            className="language-selector"
+            role="group"
+            aria-label={t('lang_selector_label')}
+            data-testid="language-selector"
+          >
+            <button
+              type="button"
+              className={`language-option ${activeLocale === 'hi' ? 'is-active' : ''}`}
+              aria-pressed={activeLocale === 'hi'}
+              data-testid="lang-option-hi"
+              onClick={() => onLocaleChange?.('hi')}
+            >
+              <span lang="hi">{t('lang_hi_label')}</span>
+            </button>
+            <button
+              type="button"
+              className={`language-option ${activeLocale === 'en' ? 'is-active' : ''}`}
+              aria-pressed={activeLocale === 'en'}
+              data-testid="lang-option-en"
+              onClick={() => onLocaleChange?.('en')}
+            >
+              <span lang="en">{t('lang_en_label')}</span>
+            </button>
+          </div>
           <button
             type="button"
-            className={`language-option ${activeLocale === 'hi' ? 'is-active' : ''}`}
-            aria-pressed={activeLocale === 'hi'}
-            data-testid="lang-option-hi"
-            onClick={() => onLocaleChange?.('hi')}
+            className={`header-help-btn ${isHelpOpen ? 'is-active' : ''}`}
+            aria-label={t('help_toggle')}
+            aria-expanded={isHelpOpen}
+            aria-controls={helpControlsId}
+            data-testid="header-help-btn"
+            onClick={onHelpToggle}
           >
-            {activeLocale === 'hi' && <span className="lang-dot" aria-hidden="true"></span>}
-            <span>{t('lang_hi_label')}</span>
-          </button>
-          <button
-            type="button"
-            className={`language-option ${activeLocale === 'en' ? 'is-active' : ''}`}
-            aria-pressed={activeLocale === 'en'}
-            data-testid="lang-option-en"
-            onClick={() => onLocaleChange?.('en')}
-          >
-            {activeLocale === 'en' && <span className="lang-dot" aria-hidden="true"></span>}
-            <span>{t('lang_en_label')}</span>
+            <span aria-hidden="true">?</span>
           </button>
         </div>
       </div>

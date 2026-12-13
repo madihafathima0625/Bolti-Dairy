@@ -11,7 +11,7 @@ const en = {
   app_name: 'Bolti Diary',
   app_tagline: 'Your Work • Your Wages • Your Voice',
   lang_badge: 'English',
-  lang_hi_label: 'Hindi',
+  lang_hi_label: 'हिंदी',
   lang_en_label: 'English',
   lang_selector_label: 'Choose language',
   nav_aria_label: 'Main navigation',
@@ -25,6 +25,7 @@ const en = {
   /* ── Mic button / listening ──────────────────────────────────── */
   mic_label: 'Tap to speak',
   partner_mic_label: 'Speak to Diary',
+  mic_tap_to_speak: 'Tap to speak',
   mic_listening: 'Listening…',
   mic_speaking: 'Speaking…',
   mic_processing: 'Understanding…',
@@ -61,6 +62,9 @@ const en = {
   privacy_mic_notice: 'Your browser may send audio online to recognize speech. Your wage records stay only on this phone.',
   privacy_notice_speak: 'Listen to privacy notice',
   privacy_notice_dismiss: 'Continue',
+  mic_consent_title: 'Voice privacy notice',
+  mic_consent_accept: 'Got it',
+  help_self_recorded_notice: 'These records are self-recorded by the worker and are not legal proof.',
 
   /* ── Typed fallback ──────────────────────────────────────────── */
   type_input_placeholder: 'Type here…',
@@ -290,6 +294,7 @@ const en = {
   summary_title: 'Summary',
   balance_owed_to_worker: '₹{amount} is pending. The contractor owes you this amount.',
   balance_settled: 'All settled. No money is pending.',
+  balance_no_entries: 'No records yet',
   balance_advance_outstanding: 'You have taken ₹{amount} extra in advance. This will adjust against future work.',
   quick_ask_title: 'Quick ask',
   quick_ask_pending: 'How much is pending?',
@@ -302,6 +307,7 @@ const en = {
   activity_title: 'Recent Activity',
   empty_state_title: 'No entries yet',
   empty_state_desc: 'Tap the mic button below and speak to record your work or wages.',
+  empty_state_example: 'Try saying: "आज 500 रुपये की दिहाड़ी की"',
 
   /* ── Edit form ───────────────────────────────────────────────── */
   edit_title: 'Edit Entry',

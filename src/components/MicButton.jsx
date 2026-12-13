@@ -15,16 +15,21 @@ export const MicButton = ({
   disabled = false,
 }) => {
   const isListening = flowState === 'listening';
+  const isListeningOnly = isListening && !isSpeaking;
   const isProcessing = flowState === 'processing';
   const isConfirming = flowState === 'confirming' && draft;
 
   let labelText = t('partner_mic_label');
+  let floatingLabelText = t('mic_tap_to_speak');
   if (isSpeaking) {
     labelText = t('mic_speaking');
+    floatingLabelText = t('mic_speaking');
   } else if (isListening) {
     labelText = t('mic_listening');
+    floatingLabelText = t('mic_listening');
   } else if (isProcessing) {
     labelText = t('mic_processing');
+    floatingLabelText = t('mic_processing');
   }
 
   if (variant === 'floating') {
@@ -34,10 +39,10 @@ export const MicButton = ({
 
     return (
       <div className="floating-mic-dock" data-testid="global-mic-dock">
-        <div className={`mic-pulse-ring ${isListening || isSpeaking ? 'is-listening' : ''}`}>
+        <div className={`mic-pulse-ring ${isListeningOnly ? 'is-listening' : ''}`}>
           <button
             type="button"
-            className={`main-mic-button floating-mic-button ${isListening || isSpeaking ? 'is-listening' : ''} ${isProcessing ? 'is-processing' : ''}`}
+            className={`main-mic-button floating-mic-button ${isListeningOnly ? 'is-listening' : ''} ${isProcessing ? 'is-processing' : ''}`}
             onClick={onMicClick}
             disabled={disabled || isProcessing || !speechSupported}
             aria-label={accessibleLabel}
@@ -48,6 +53,9 @@ export const MicButton = ({
             <MicSvgIcon size={28} />
           </button>
         </div>
+        <span className="floating-mic-label" data-testid="floating-mic-label">
+          {floatingLabelText}
+        </span>
       </div>
     );
   }
@@ -74,10 +82,10 @@ export const MicButton = ({
             )}
           </div>
         )}
-        <div className={`mic-pulse-ring ${isListening || isSpeaking ? 'is-listening' : ''}`}>
+        <div className={`mic-pulse-ring ${isListeningOnly ? 'is-listening' : ''}`}>
           <button
             type="button"
-            className={`main-mic-button ${isListening || isSpeaking ? 'is-listening' : ''} ${isProcessing ? 'is-processing' : ''}`}
+            className={`main-mic-button ${isListeningOnly ? 'is-listening' : ''} ${isProcessing ? 'is-processing' : ''}`}
             onClick={onMicClick}
             disabled={disabled || isProcessing}
             aria-label={labelText}

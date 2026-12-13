@@ -161,7 +161,7 @@ export const App = () => {
     new URLSearchParams(window.location.search).get('debug') === '1';
   const [seenGuide, setSeenGuide] = useState(() => readSeenGuideFlag());
   const [privacyNoticeSeen, setPrivacyNoticeSeen] = useState(() => readPrivacyNoticeFlag());
-  const [showPrivacyNotice, setShowPrivacyNotice] = useState(() => !readPrivacyNoticeFlag());
+  const [showMicConsentSheet, setShowMicConsentSheet] = useState(false);
   const [dismissedNoticeIds, setDismissedNoticeIds] = useState(() => new Set());
   const [historyNotice, setHistoryNotice] = useState(null);
 
@@ -282,20 +282,21 @@ export const App = () => {
 
   const handlePartnerMicTap = () => {
     if (!privacyNoticeSeen) {
-      setShowPrivacyNotice(true);
+      setShowMicConsentSheet(true);
       return;
     }
     handleMicTap();
   };
 
-  const dismissPrivacyNotice = () => {
+  const acceptMicConsent = () => {
     try {
       window.localStorage?.setItem(PRIVACY_NOTICE_KEY, '1');
     } catch {
-      // The notice may still be dismissed for this session.
+      // The notice may still be accepted for this session.
     }
     setPrivacyNoticeSeen(true);
-    setShowPrivacyNotice(false);
+    setShowMicConsentSheet(false);
+    handleMicTap();
   };
 
   const earned = totalEarned(entries);
@@ -407,15 +408,6 @@ export const App = () => {
       testId: 'voice-delete-answer',
     });
   }
-  if (showPrivacyNotice) {
-    noticeCandidates.push({
-      id: 'privacy:mic-notice',
-      text: t('privacy_mic_notice'),
-      speechText: t('privacy_mic_notice'),
-      type: 'privacy',
-      testId: 'privacy-notice',
-    });
-  }
   if (noHindiVoice) {
     noticeCandidates.push({
       id: 'warning:no-hindi-voice',
@@ -439,16 +431,6 @@ export const App = () => {
     const isOpen = helpOpenTab === activeTab;
     return (
       <section className="tab-help-panel" aria-label={t('onboarding_examples_title')}>
-        <button
-          type="button"
-          className="help-toggle-btn"
-          aria-expanded={isOpen}
-          aria-controls={isOpen ? `tab-help-content-${activeTab}` : undefined}
-          onClick={() => setHelpOpenTab(isOpen ? null : activeTab)}
-        >
-          <span className="help-toggle-icon" aria-hidden="true">?</span>
-          <span>{t('help_toggle')}</span>
-        </button>
         {isOpen && (
           <div className="onboarding-card" id={`tab-help-content-${activeTab}`}>
             <div className="onboarding-card-heading">
@@ -485,19 +467,20 @@ export const App = () => {
             <p className="local-only-footer" data-testid="local-only-notice">
               {t('notice_local_only_backup')}
             </p>
-            {privacyNoticeSeen && (
-              <div className="help-privacy-notice" data-testid="privacy-help-notice">
-                <p>{t('privacy_mic_notice')}</p>
-                <button
-                  type="button"
-                  className="speaker-icon-btn"
-                  aria-label={t('privacy_notice_speak')}
-                  onClick={() => showAndSpeak(t('privacy_mic_notice'))}
-                >
-                  <SpeakerIcon size={18} />
-                </button>
-              </div>
-            )}
+            <p className="local-only-footer help-legal-disclaimer" data-testid="help-legal-disclaimer">
+              {t('help_self_recorded_notice')}
+            </p>
+            <div className="help-privacy-notice" data-testid="privacy-help-notice">
+              <p>{t('privacy_mic_notice')}</p>
+              <button
+                type="button"
+                className="speaker-icon-btn"
+                aria-label={t('privacy_notice_speak')}
+                onClick={() => showAndSpeak(t('privacy_mic_notice'))}
+              >
+                <SpeakerIcon size={18} />
+              </button>
+            </div>
           </div>
         )}
       </section>
@@ -567,9 +550,17 @@ export const App = () => {
     pendingAmount: pendingInfo.rawAmount,
   };
 
+  const isHelpOpen = helpOpenTab === activeTab;
+
   return (
     <div className="app-container" lang={locale} onClickCapture={handleUserActionCapture}>
-      <Header locale={locale} onLocaleChange={handleLocaleChange} />
+      <Header
+        locale={locale}
+        onLocaleChange={handleLocaleChange}
+        isHelpOpen={isHelpOpen}
+        helpControlsId={isHelpOpen ? `tab-help-content-${activeTab}` : undefined}
+        onHelpToggle={() => setHelpOpenTab(isHelpOpen ? null : activeTab)}
+      />
 
       {showVoiceDebug && (
         <details className="voice-debug-strip no-print" data-testid="voice-debug">
@@ -597,9 +588,7 @@ export const App = () => {
           <button
             type="button"
             className="speaker-icon-btn"
-            aria-label={t(visibleNotice.type === 'privacy'
-              ? 'privacy_notice_speak'
-              : 'error_replay_speak')}
+            aria-label={t('error_replay_speak')}
             onClick={() => showAndSpeak(visibleNotice.speechText || visibleNotice.text)}
           >
             <SpeakerIcon size={18} />
@@ -609,19 +598,20 @@ export const App = () => {
             className="notice-dismiss-btn"
             onClick={() => {
               setDismissedNoticeIds((current) => new Set(current).add(visibleNotice.id));
-              if (visibleNotice.type === 'privacy') dismissPrivacyNotice();
             }}
           >
-            {t(visibleNotice.type === 'privacy'
-              ? 'privacy_notice_dismiss'
-              : 'notice_dismiss')}
+            {t('notice_dismiss')}
           </button>
         </div>
       )}
 
       <main className={`main-content ${activeTab === 'home' ? 'home-main-content' : ''}`}>
         {activeTab === 'home' && (
-          <FinancialSummary summary={summary} pendingInfo={pendingInfo} />
+          <FinancialSummary
+            summary={summary}
+            pendingInfo={pendingInfo}
+            hasEntries={entries.length > 0}
+          />
         )}
         {isSpeaking && speakingText && (
           <div className="interim-transcript-box" role="status" aria-live="polite" data-testid="speaking-text">
@@ -856,6 +846,39 @@ export const App = () => {
         onMicClick={handlePartnerMicTap}
       />
       <BottomNav activeTab={activeTab} onTabChange={handleTabChange} />
+
+      {showMicConsentSheet && (
+        <div className="bottom-sheet-overlay no-print" data-testid="mic-consent-overlay">
+          <section
+            className="bottom-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('mic_consent_title')}
+            data-testid="mic-consent-sheet"
+          >
+            <div className="bottom-sheet-header">
+              <p className="bottom-sheet-text">{t('privacy_mic_notice')}</p>
+              <button
+                type="button"
+                className="speaker-icon-btn"
+                aria-label={t('privacy_notice_speak')}
+                data-testid="mic-consent-speak"
+                onClick={() => showAndSpeak(t('privacy_mic_notice'))}
+              >
+                <SpeakerIcon size={20} />
+              </button>
+            </div>
+            <button
+              type="button"
+              className="action-btn btn-primary bottom-sheet-accept-btn"
+              data-testid="mic-consent-accept"
+              onClick={acceptMicConsent}
+            >
+              {t('mic_consent_accept')}
+            </button>
+          </section>
+        </div>
+      )}
     </div>
   );
 };

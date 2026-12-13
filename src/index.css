@@ -71,7 +71,7 @@ html, body {
 .app-header {
   background-color: var(--card-bg);
   border-bottom: 1.5px solid var(--border-color);
-  padding: 14px 18px;
+  padding: 12px 14px;
   position: sticky;
   top: 0;
   z-index: 20;
@@ -81,23 +81,26 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 
 .brand-wrapper {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
 }
 
 .brand-icon-box {
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   border-radius: var(--radius-md);
   background: var(--deep-plum);
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--card-bg);
+  flex-shrink: 0;
 }
 
 .brand-icon-box svg {
@@ -108,19 +111,57 @@ html, body {
 .brand-titles {
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .app-title {
-  font-size: 1.35rem;
+  font-size: 1.25rem;
   font-weight: 700;
   color: var(--deep-plum);
   line-height: 1.2;
 }
 
 .app-tagline {
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   font-weight: 500;
+  line-height: 1.2;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.header-help-btn {
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-full);
+  border: 1.5px solid var(--border-accent);
+  background-color: var(--card-bg);
+  color: var(--deep-plum);
+  font-family: var(--font-base);
+  font-size: 1.05rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.header-help-btn.is-active {
+  background-color: var(--pink-tint);
+}
+
+.header-help-btn:focus-visible {
+  outline: 2px solid var(--deep-plum);
+  outline-offset: 2px;
 }
 
 .language-badge {
@@ -134,6 +175,46 @@ html, body {
   font-size: 0.82rem;
   font-weight: 600;
   border: 1px solid var(--border-accent);
+}
+
+.language-selector {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 2px;
+  background-color: var(--bg-surface-soft);
+  border: 1.5px solid var(--border-accent);
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
+
+.language-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--transparent);
+  color: var(--deep-plum);
+  font-family: var(--font-base);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.language-option.is-active {
+  background-color: var(--deep-plum);
+  color: var(--card-bg);
+}
+
+.language-option:focus-visible {
+  outline: 2px solid var(--deep-plum);
+  outline-offset: 2px;
 }
 
 .lang-dot {
@@ -431,10 +512,15 @@ html, body {
 }
 
 .local-only-footer {
+  margin-top: 6px;
   color: var(--text-muted);
-  font-size: 0.68rem;
-  line-height: 1.2;
+  font-size: 0.74rem;
+  line-height: 1.35;
   text-align: center;
+}
+
+.help-legal-disclaimer {
+  font-weight: 600;
 }
 
 .help-privacy-notice .speaker-icon-btn {
@@ -518,6 +604,7 @@ html, body {
   flex-direction: column;
   justify-content: space-between;
   border: 2px solid var(--border-color);
+  box-shadow: 0 2px 8px rgba(38, 28, 23, 0.1);
   position: relative;
   overflow: hidden;
 }
@@ -743,6 +830,17 @@ html, body {
   max-width: 260px;
 }
 
+.empty-example {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--deep-plum);
+  background-color: var(--pink-tint);
+  border: 1px dashed var(--border-accent);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  max-width: 280px;
+}
+
 /* Bottom Navigation */
 .bottom-nav {
   position: fixed;
@@ -763,7 +861,7 @@ html, body {
 
 .floating-mic-dock {
   position: fixed;
-  bottom: 90px;
+  bottom: 74px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 31;
@@ -771,6 +869,20 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.floating-mic-label {
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  color: var(--deep-plum);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
   pointer-events: none;
 }
 
@@ -907,6 +1019,52 @@ html, body {
   transform: scale(0.98);
 }
 
+/* One-time mic consent bottom sheet */
+.bottom-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  background-color: var(--overlay-bg);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 60;
+}
+
+.bottom-sheet {
+  width: 100%;
+  max-width: 440px;
+  background-color: var(--card-bg);
+  border-top: 2px solid var(--border-color);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  padding: 20px 18px calc(20px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: 0 -4px 20px rgba(38, 28, 23, 0.22);
+}
+
+.bottom-sheet-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bottom-sheet-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.45;
+}
+
+.bottom-sheet-accept-btn {
+  width: 100%;
+  min-height: 56px;
+  font-size: 1.08rem;
+}
+
 /* Placeholder Screen styling */
 .placeholder-view {
   display: flex;
@@ -973,12 +1131,12 @@ html, body {
 
 .mic-pulse-ring.is-listening::before {
   display: block;
-  animation: micPulse 1.4s ease-in-out infinite;
+  animation: micPulse 1.6s ease-in-out infinite;
 }
 
 .main-mic-button.is-listening {
   background-color: var(--deep-plum);
-  transform: scale(1.04);
+  animation: micButtonPulse 1.6s ease-in-out infinite;
 }
 
 .main-mic-button.is-processing {
@@ -986,8 +1144,25 @@ html, body {
 }
 
 @keyframes micPulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.08); }
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 0.15;
+  }
+}
+
+@keyframes micButtonPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 3px 8px rgba(38, 28, 23, 0.2), 0 0 0 0 rgba(112, 41, 77, 0.35);
+  }
+  50% {
+    transform: scale(1.04);
+    box-shadow: 0 4px 12px rgba(38, 28, 23, 0.24), 0 0 0 8px rgba(112, 41, 77, 0);
+  }
 }
 
 .mic-stop-hint {
@@ -1891,6 +2066,7 @@ html, body {
     background: none !important;
     border: 1pt solid var(--print-ink);
     color: var(--print-ink) !important;
+    box-shadow: none;
   }
 
   .summary-card *,
