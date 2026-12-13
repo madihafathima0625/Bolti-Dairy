@@ -67,7 +67,7 @@ describe('Multilingual Hindi / English voice and UI support', () => {
       expect(startSpy).toHaveBeenCalledWith(expect.objectContaining({ lang: 'en-IN' }));
     });
     expect(speakSpy).toHaveBeenCalledWith(
-      'Hello, I am Bolti Diary. Speak now. For help, press the Help button.',
+      'Hello, I am Bolti Diary. Speak now. Tap ? for help.',
       { lang: 'en-IN' }
     );
 

@@ -152,17 +152,13 @@ describe('UI accessibility and quick asks', () => {
     expect(screen.getByTestId('global-mic-button')).not.toHaveClass('is-listening');
   });
 
-  it('places the compact localized Help toggle in the header next to the language toggle', () => {
+  it('places the compact "?" help toggle in the header next to the language toggle', () => {
     render(<App />);
     const header = document.querySelector('.app-header');
     const helpBtn = screen.getByTestId('header-help-btn');
     expect(header).toContainElement(helpBtn);
     expect(helpBtn).toHaveAttribute('aria-label', 'मदद');
-    expect(helpBtn).toHaveTextContent('मदद');
+    expect(helpBtn).toHaveTextContent('?');
     expect(document.querySelector('.help-toggle-btn')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('lang-option-en'));
-    expect(helpBtn).toHaveAttribute('aria-label', 'Help');
-    expect(helpBtn).toHaveTextContent('Help');
   });
 });

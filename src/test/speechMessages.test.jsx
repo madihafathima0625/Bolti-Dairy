@@ -49,7 +49,6 @@ describe('spoken important messages', () => {
 
     expect(speak).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'गोपनीयता सूचना सुनें' }));
-    expect(speak).not.toHaveBeenCalled();
 
     await waitFor(() => expect(speak).toHaveBeenCalledTimes(1));
     expect(speak).toHaveBeenCalledWith(visibleMessage, { lang: 'hi-IN' });

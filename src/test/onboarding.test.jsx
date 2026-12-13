@@ -8,7 +8,7 @@ import { parseUtterance } from '../lib/parser';
 import { parseHistoryFilterCommand, parseShowCommand } from '../lib/historyVoice';
 
 const welcomeLines = [
-  'नमस्ते, मैं बोलती डायरी हूँ। बोलिए। मदद के लिए मदद बटन दबाइए।',
+  'नमस्ते, मैं बोलती डायरी हूँ। बोलिए। मदद के लिए ? बटन दबाइए।',
 ];
 
 const homeTourLines = [
@@ -132,7 +132,6 @@ describe('spoken onboarding', () => {
     expect(speechOutput.speak).not.toHaveBeenCalled();
     const replay = screen.getByRole('button', { name: 'उदाहरण सुनो' });
     fireEvent.click(replay);
-    expect(speechOutput.speak).not.toHaveBeenCalled();
 
     await waitFor(() => {
       expect(speechOutput.speak.mock.calls.map(([text]) => text)).toEqual(homeTourLines);

@@ -59,22 +59,17 @@ function readPrivacyNoticeFlag() {
   }
 }
 
-function speakSequence(lines, sequenceRef, speakingRef) {
+async function speakSequence(lines, sequenceRef, speakingRef) {
   const sequenceId = sequenceRef.current + 1;
   sequenceRef.current = sequenceId;
   speakingRef.current = true;
 
-  const speakNext = (index) => {
+  for (const line of lines) {
     if (sequenceRef.current !== sequenceId) return;
-    if (index >= lines.length) {
-      speakingRef.current = false;
-      return;
-    }
-    void speechOutput.speak(lines[index], { lang: getSpeechLang() })
-      .then(() => speakNext(index + 1));
-  };
+    await showAndSpeak(line);
+  }
 
-  speakNext(0);
+  if (sequenceRef.current === sequenceId) speakingRef.current = false;
 }
 
 function cancelSequence(sequenceRef, speakingRef) {
@@ -101,7 +96,6 @@ export const App = () => {
   const visitedToursRef = useRef(new Set());
   const tourSpeakingRef = useRef(false);
   const tourSequenceRef = useRef(0);
-  const tourStartTimerRef = useRef(null);
   const [historyType, setHistoryType] = useState('all');
   const [historySite, setHistorySite] = useState('');
   const [historyPeriod, setHistoryPeriod] = useState('all');
@@ -167,13 +161,6 @@ export const App = () => {
       document.documentElement.lang = locale;
     }
   }, [locale]);
-
-  useEffect(() => () => {
-    if (tourStartTimerRef.current !== null) {
-      clearTimeout(tourStartTimerRef.current);
-      tourStartTimerRef.current = null;
-    }
-  }, []);
 
   useEffect(() => {
     if (previousHelpTabRef.current === activeTab) return;
@@ -268,11 +255,6 @@ export const App = () => {
   }, []);
 
   const handleUserActionCapture = (event) => {
-    if (tourStartTimerRef.current !== null) {
-      clearTimeout(tourStartTimerRef.current);
-      tourStartTimerRef.current = null;
-      tourSequenceRef.current += 1;
-    }
     cancelSequence(tourSequenceRef, tourSpeakingRef);
     const result = prepareForUserAction(
       event.target,
@@ -431,20 +413,6 @@ export const App = () => {
   }, [activeNoticeIds]);
   const visibleNotice = noticeCandidates.find(({ id }) => !dismissedNoticeIds.has(id));
 
-  const startHelpSpeech = (lines) => {
-    cancelSequence(tourSequenceRef, tourSpeakingRef);
-    if (tourStartTimerRef.current !== null) {
-      clearTimeout(tourStartTimerRef.current);
-    }
-    const sequenceId = tourSequenceRef.current + 1;
-    tourSequenceRef.current = sequenceId;
-    tourStartTimerRef.current = window.setTimeout(() => {
-      tourStartTimerRef.current = null;
-      if (tourSequenceRef.current !== sequenceId) return;
-      speakSequence(lines, tourSequenceRef, tourSpeakingRef);
-    }, 100);
-  };
-
   const renderHelpPanel = () => {
     const isOpen = helpOpenTab === activeTab;
     const hasHelpVoice = speechOutput.hasVoice(getSpeechLang(locale));
@@ -460,7 +428,10 @@ export const App = () => {
                     type="button"
                     className="speaker-icon-btn onboarding-replay-btn"
                     aria-label={t('onboarding_replay')}
-                    onClick={() => startHelpSpeech(tourLines)}
+                    onClick={() => {
+                      cancelSequence(tourSequenceRef, tourSpeakingRef);
+                      void speakSequence(tourLines, tourSequenceRef, tourSpeakingRef);
+                    }}
                   >
                     <SpeakerIcon size={18} />
                   </button>
@@ -493,7 +464,10 @@ export const App = () => {
                     type="button"
                     className="speaker-icon-btn"
                     aria-label={t('privacy_notice_speak')}
-                    onClick={() => startHelpSpeech([t('privacy_mic_notice')])}
+                    onClick={() => {
+                      cancelSequence(tourSequenceRef, tourSpeakingRef);
+                      void showAndSpeak(t('privacy_mic_notice'));
+                    }}
                   >
                     <SpeakerIcon size={18} />
                   </button>

@@ -41,7 +41,7 @@ const hi = {
   onboarding_replay: 'उदाहरण सुनो',
   help_toggle: 'मदद',
   help_notices_title: 'ज़रूरी जानकारी',
-  onboarding_welcome_intro: 'नमस्ते, मैं बोलती डायरी हूँ। बोलिए। मदद के लिए मदद बटन दबाइए।',
+  onboarding_welcome_intro: 'नमस्ते, मैं बोलती डायरी हूँ। बोलिए। मदद के लिए ? बटन दबाइए।',
   onboarding_home_intro: 'होम पर कमाई और बाकी देखें।',
   onboarding_label_work: 'कमाई के लिए ऐसा कुछ कहिए:',
   onboarding_example_work: 'शर्मा जी के यहाँ छह दिन काम किया रोज़ पाँच सौ।',
