@@ -59,14 +59,20 @@ function readPrivacyNoticeFlag() {
   }
 }
 
-async function speakSequence(lines, sequenceRef, speakingRef) {
+async function speakSequence(lines, sequenceRef, speakingRef, onNoVoice) {
   const sequenceId = sequenceRef.current + 1;
   sequenceRef.current = sequenceId;
   speakingRef.current = true;
 
   for (const line of lines) {
     if (sequenceRef.current !== sequenceId) return;
-    await showAndSpeak(line);
+    const result = await showAndSpeak(line);
+    if (sequenceRef.current !== sequenceId) return;
+    if (result?.reason === 'no_voice') {
+      speakingRef.current = false;
+      onNoVoice?.();
+      return;
+    }
   }
 
   if (sequenceRef.current === sequenceId) speakingRef.current = false;
@@ -155,6 +161,7 @@ export const App = () => {
   const [showMicConsentSheet, setShowMicConsentSheet] = useState(false);
   const [dismissedNoticeIds, setDismissedNoticeIds] = useState(() => new Set());
   const [historyNotice, setHistoryNotice] = useState(null);
+  const [helpVoiceUnavailable, setHelpVoiceUnavailable] = useState(false);
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
@@ -394,7 +401,7 @@ export const App = () => {
       testId: 'voice-delete-answer',
     });
   }
-  if (noHindiVoice) {
+  if (noHindiVoice || helpVoiceUnavailable) {
     noticeCandidates.push({
       id: 'warning:no-hindi-voice',
       text: t('notice_no_hindi_voice'),
@@ -415,7 +422,8 @@ export const App = () => {
 
   const renderHelpPanel = () => {
     const isOpen = helpOpenTab === activeTab;
-    const hasHelpVoice = speechOutput.hasVoice(getSpeechLang(locale));
+    const canAttemptHelpSpeech =
+      speechOutput.hasVoice(getSpeechLang(locale)) || speechOutput.isSupported();
     return (
       <section className="tab-help-panel" aria-label={t('onboarding_examples_title')}>
         {isOpen && (
@@ -423,14 +431,20 @@ export const App = () => {
             <div className="onboarding-intro">
               <div className="onboarding-card-heading">
                 <h2>{t('onboarding_examples_title')}</h2>
-                {hasHelpVoice && (
+                {canAttemptHelpSpeech && (
                   <button
                     type="button"
                     className="speaker-icon-btn onboarding-replay-btn"
                     aria-label={t('onboarding_replay')}
                     onClick={() => {
                       cancelSequence(tourSequenceRef, tourSpeakingRef);
-                      void speakSequence(tourLines, tourSequenceRef, tourSpeakingRef);
+                      setHelpVoiceUnavailable(false);
+                      void speakSequence(
+                        tourLines,
+                        tourSequenceRef,
+                        tourSpeakingRef,
+                        () => setHelpVoiceUnavailable(true)
+                      );
                     }}
                   >
                     <SpeakerIcon size={18} />
@@ -459,14 +473,17 @@ export const App = () => {
               </p>
               <div className="help-privacy-notice" data-testid="privacy-help-notice">
                 <p>{t('privacy_mic_notice')}</p>
-                {hasHelpVoice && (
+                {canAttemptHelpSpeech && (
                   <button
                     type="button"
                     className="speaker-icon-btn"
                     aria-label={t('privacy_notice_speak')}
                     onClick={() => {
                       cancelSequence(tourSequenceRef, tourSpeakingRef);
-                      void showAndSpeak(t('privacy_mic_notice'));
+                      setHelpVoiceUnavailable(false);
+                      void showAndSpeak(t('privacy_mic_notice')).then((result) => {
+                        setHelpVoiceUnavailable(result?.reason === 'no_voice');
+                      });
                     }}
                   >
                     <SpeakerIcon size={18} />

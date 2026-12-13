@@ -138,14 +138,21 @@ describe('spoken onboarding', () => {
     });
   });
 
-  it('keeps examples visible without speaking when no Hindi voice is available', async () => {
+  it('shows the voice-unavailable notice when Help speech finds no Hindi voice', async () => {
     speechOutput.hasVoice.mockReturnValue(false);
+    vi.spyOn(speechOutput, 'isSupported').mockReturnValue(true);
+    speechOutput.speak.mockResolvedValue({ spoken: false, reason: 'no_voice' });
     render(<App />);
 
     expect(await screen.findByText('ऐसे बोलकर देखो')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'उदाहरण सुनो' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'गोपनीयता सूचना सुनें' })).not.toBeInTheDocument();
     expect(speechOutput.speak).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'उदाहरण सुनो' }));
+
+    expect(await screen.findByTestId('hindi-voice-notice')).toHaveTextContent(
+      'आवाज़ वाला जवाब नहीं मिलेगा — हिंदी आवाज़ इस डिवाइस में नहीं है। लेकिन सब कुछ दिखेगा।'
+    );
+    expect(speechOutput.speak).toHaveBeenCalledWith(homeTourLines[0], { lang: 'hi-IN' });
   });
 
   it('cancels a tab tour on a non-button tap', async () => {
