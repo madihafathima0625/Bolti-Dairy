@@ -8,15 +8,16 @@ import { parseUtterance } from '../lib/parser';
 import { parseHistoryFilterCommand, parseShowCommand } from '../lib/historyVoice';
 
 const welcomeLines = [
-  'नमस्ते, मैं बोलती डायरी हूँ। बोलिए। मदद के लिए ? बटन दबाइए।',
-];
-
-const homeTourLines = [
-  'होम पर कमाई और बाकी देखें।',
+  'नमस्ते! मैं आपकी डायरी हूँ।',
   'कमाई के लिए ऐसा कुछ कहिए: शर्मा जी के यहाँ छह दिन काम किया रोज़ पाँच सौ।',
   'पैसे मिले हों तो ऐसा कुछ कहिए: शर्मा जी से पाँच सौ मिले।',
   'उधार या एडवांस हो तो ऐसा कुछ कहिए: शर्मा जी से दो सौ एडवांस मिले।',
   'बाकी जानना हो तो पूछिए: शर्मा जी से कितना बाकी है?',
+];
+
+const homeTourLines = [
+  'होम पर कमाई और बाकी देखें।',
+  ...welcomeLines.slice(1),
 ];
 
 const historyTourLines = [
@@ -60,8 +61,7 @@ describe('spoken onboarding', () => {
   it('keeps every spoken line short and free of quotes or commas', () => {
     for (const line of [...welcomeLines, ...homeTourLines, ...historyTourLines, ...statementTourLines]) {
       expect(line.length).toBeLessThan(80);
-      expect(line).not.toMatch(/["']/);
-      if (!welcomeLines.includes(line)) expect(line).not.toContain(',');
+      expect(line).not.toMatch(/[,"']/);
     }
   });
 
@@ -90,7 +90,7 @@ describe('spoken onboarding', () => {
     expect(start).not.toHaveBeenCalled();
   });
 
-  it('speaks only the short App welcome before starting recognition', async () => {
+  it('speaks the App welcome line by line before starting recognition', async () => {
     const start = vi.spyOn(speechInput, 'start').mockReturnValue(true);
     const welcomeResolvers = [];
     let welcomeStarted = false;
@@ -138,21 +138,14 @@ describe('spoken onboarding', () => {
     });
   });
 
-  it('shows the voice-unavailable notice when Help speech finds no Hindi voice', async () => {
+  it('keeps examples visible without speaking when no Hindi voice is available', async () => {
     speechOutput.hasVoice.mockReturnValue(false);
-    vi.spyOn(speechOutput, 'isSupported').mockReturnValue(true);
-    speechOutput.speak.mockResolvedValue({ spoken: false, reason: 'no_voice' });
     render(<App />);
 
     expect(await screen.findByText('ऐसे बोलकर देखो')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'उदाहरण सुनो' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'गोपनीयता सूचना सुनें' })).not.toBeInTheDocument();
     expect(speechOutput.speak).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole('button', { name: 'उदाहरण सुनो' }));
-
-    expect(await screen.findByTestId('hindi-voice-notice')).toHaveTextContent(
-      'आवाज़ वाला जवाब नहीं मिलेगा — हिंदी आवाज़ इस डिवाइस में नहीं है। लेकिन सब कुछ दिखेगा।'
-    );
-    expect(speechOutput.speak).toHaveBeenCalledWith(homeTourLines[0], { lang: 'hi-IN' });
   });
 
   it('cancels a tab tour on a non-button tap', async () => {
